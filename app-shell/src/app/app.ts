@@ -8,6 +8,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatSidenavModule } from '@angular/material/sidenav';
 import { MatToolbarModule } from '@angular/material/toolbar';
 import { MatListModule } from '@angular/material/list';
+import { SessionStateService } from '@nx-boilerplate/data-access';
 
 interface MfeRoute {
   path: string;
@@ -24,13 +25,13 @@ interface MfeRoute {
     MatToolbarModule,
     MatButtonModule,
     MatIconModule,
-    MatListModule    
+    MatListModule,
   ],
   providers: [
     {
       provide: MAT_ICON_DEFAULT_OPTIONS,
-      useValue: { fontSet: 'material-symbols-outlined' }
-    }    
+      useValue: { fontSet: 'material-symbols-outlined' },
+    },
   ],
   selector: 'app-root',
   templateUrl: './app.html',
@@ -38,15 +39,20 @@ interface MfeRoute {
 })
 export class App {
   private readonly router = inject(Router);
+  private readonly sessionState = inject(SessionStateService);
 
   readonly isSidenavOpen = signal<boolean>(false);
+
+  readonly currentUser = this.sessionState.currentUser;
+  readonly currentWorkspace = this.sessionState.currentWorkspace;
+  readonly isAuthenticated = this.sessionState.isAuthenticated;
 
   readonly mfeRoutes = signal<MfeRoute[]>([
     { path: '/dashboard', label: 'Dashboard', icon: 'dashboard' },
     { path: '/agendador-citas', label: 'Agendar Cita', icon: 'calendar_add_on' },
     { path: '/profesionales', label: 'Profesionales', icon: 'badge' },
     { path: '/procedimientos-medicos', label: 'Procedimientos Médicos', icon: 'medical_services' },
-    { path: '/historial-pacientes', label: 'Historial de Pacientes', icon: 'clinical_notes' }
+    { path: '/historial-pacientes', label: 'Historial de Pacientes', icon: 'clinical_notes' },
   ]);
 
   constructor() {
@@ -66,5 +72,10 @@ export class App {
 
   closeSidenav(): void {
     this.isSidenavOpen.set(false);
+  }
+
+  logout(): void {
+    this.sessionState.clearSession();
+    this.router.navigate(['/login']);
   }
 }
