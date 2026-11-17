@@ -42,6 +42,7 @@ export interface ICitaMedica {
   medico_tratante: IMedicoTratante[];
   registro_clinico: IRegistroClinico;
   soporte_documental: ISoporteDocumental;
+  consultorioId?: string;
   createdAt?: string | Date | { $date: string };
   updatedAt?: string | Date | { $date: string };
   __v?: number;
@@ -57,6 +58,7 @@ export interface IAppointmentConfirmedEvent {
   procedureId: string;
   procedureName: string;
   appointmentDate: string;
+  consultorioId?: string;
 }
 
 export interface ICreateClinicalRecordRequest {

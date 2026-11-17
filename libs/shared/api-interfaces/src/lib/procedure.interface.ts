@@ -31,6 +31,7 @@ export interface IActiveProfessional {
   horarioTrabajo: IWorkSchedule;
   isActive?: boolean;
   horariosExcepcionales?: IExceptionSchedule[];
+  consultorioId?: string;
 }
 
 /** Payload de alta (POST /api/doctors). El backend fija isActive y horariosExcepcionales. */
@@ -81,6 +82,7 @@ export interface IProcedure {
   medicosRelacionados: string[];
   isActive?: boolean;
   laboratorios?: IProcedureLaboratory[];
+  consultorioId?: string;
 }
 
 /** POST /api/procedures. El backend fija id, isActive y medicosRelacionados. */

@@ -1,0 +1,74 @@
+import { ISpecialtyCategoryRef } from './medical-category.interface';
+import { IWorkSchedule } from './procedure.interface';
+
+export type UserRole = 'Super_Admin' | 'Medico_Afiliado' | 'Recepcionista';
+export type UserAccountStatus = 'INVITED' | 'ACTIVE' | 'INACTIVE';
+
+export interface IAuthUser {
+  email: string;
+  cedula?: string;
+  nombre_completo: string;
+  nombres: string;
+  apellidos: string;
+  celular?: string;
+  avatarUrl?: string;
+  consultorioId: string;
+  nombre_consultorio: string;
+  rol: UserRole;
+  customPermissions: string[];
+  isCalendarLinked: boolean;
+  status: UserAccountStatus;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface IAuthWorkspace {
+  consultorioId: string;
+  nombre_consultorio: string;
+}
+
+export interface IAuthSessionResponse {
+  accessToken: string;
+  user: IAuthUser;
+  workspace: IAuthWorkspace;
+}
+
+export interface IGooglePreFillProfile {
+  email: string;
+  nombres: string;
+  apellidos: string;
+  celular?: string;
+  avatarUrl?: string;
+}
+
+export interface IGoogleInvitationContext {
+  isInvited: boolean;
+  consultorioId?: string;
+  nombre_consultorio?: string;
+  invitedByEmail?: string;
+}
+
+export interface IGooglePreFillResponse {
+  isRegistered: boolean;
+  /** Presente cuando isRegistered === true (usuario existente con sesión directa) */
+  session?: IAuthSessionResponse;
+  /** Presente cuando isRegistered === false (token temporal JWT firmado de 15 min para registro) */
+  onboardingToken?: string;
+  prefill?: IGooglePreFillProfile;
+  invitation?: IGoogleInvitationContext;
+}
+
+export interface ICompleteRegistrationRequest {
+  onboardingToken: string;
+  cedula: string;
+  nombres: string;
+  apellidos: string;
+  celular: string;
+  profesion: string;
+  specialtyCategory?: ISpecialtyCategoryRef;
+  actoAdministrativo?: string;
+  horarioTrabajo: IWorkSchedule;
+  nombre_consultorio?: string;
+  correo_afiliados?: string[];
+  rol?: UserRole;
+}

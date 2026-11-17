@@ -45,6 +45,7 @@ export interface IPatientHistory {
   ultimoMedicoTratante?: string;
   /** Cédula profesional del médico de la historia médica COMPLETADA más reciente */
   ultimoMedicoTratanteCedula?: string;
+  consultorioId?: string;
   createdAt?: string | Date | { $date: string };
   updatedAt?: string | Date | { $date: string };
 }
