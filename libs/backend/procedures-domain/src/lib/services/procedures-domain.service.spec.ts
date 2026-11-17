@@ -8,6 +8,7 @@ import { ProceduresDomainService } from './procedures-domain.service';
 import { ProceduresRepository } from '../repositories/procedures.repository';
 import { ActiveProfessionalDocument } from '../schemas/active-professional.schema';
 import { ProcedureDocument } from '../schemas/procedure.schema';
+import { TokenEncryptionUtil } from '../utils/token-encryption.util';
 
 describe('ProceduresDomainService', () => {
   let service: ProceduresDomainService;
@@ -18,6 +19,7 @@ describe('ProceduresDomainService', () => {
     commitTransaction: vi.fn(),
     abortTransaction: vi.fn(),
     endSession: vi.fn(),
+    withTransaction: vi.fn().mockImplementation((cb: () => Promise<unknown>) => cb()),
   };
 
   const mockConnection = {
@@ -76,8 +78,15 @@ describe('ProceduresDomainService', () => {
             createProcedure: vi.fn(),
             updateProcedure: vi.fn(),
             softDeleteIfFree: vi.fn(),
+            findUserByEmail: vi.fn().mockResolvedValue(null),
+            findUsersByEmails: vi.fn().mockResolvedValue([]),
+            updateUserByEmail: vi.fn().mockResolvedValue(null),
+            upsertUserByEmail: vi.fn().mockImplementation((email, user) => Promise.resolve({ ...user, email })),
+            getNextConsultorioId: vi.fn().mockResolvedValue('consultorio-001'),
+            preCreateAffiliates: vi.fn().mockResolvedValue(undefined),
           },
         },
+        TokenEncryptionUtil,
       ],
     }).compile();
 
@@ -564,6 +573,156 @@ describe('ProceduresDomainService', () => {
 
       expect(result).toEqual(mockCategories);
       expect(repository.findAllCategories).toHaveBeenCalledWith(true);
+    });
+  });
+
+  describe('googleExchange', () => {
+    it('debe retornar isRegistered: false con prefill para un usuario nuevo', async () => {
+      vi.spyOn(repository, 'findUserByEmail').mockResolvedValue(null);
+
+      const result = await service.googleExchange({
+        email: 'nuevo@clinica.com',
+        given_name: 'Ana',
+        family_name: 'Gómez',
+        picture: 'https://lh3.googleusercontent.com/avatar.jpg',
+        refreshToken: 'rt-google-123',
+      });
+
+      expect(result.isRegistered).toBe(false);
+      expect(result.prefill?.email).toBe('nuevo@clinica.com');
+      expect(result.prefill?.nombres).toBe('Ana');
+      expect(result.invitation?.isInvited).toBe(false);
+      expect(result.refreshToken).toBe('rt-google-123');
+    });
+
+    it('debe detectar si el usuario nuevo tenía una invitación previa (status: INVITED)', async () => {
+      vi.spyOn(repository, 'findUserByEmail').mockResolvedValue({
+        email: 'invitado@clinica.com',
+        status: 'INVITED',
+        consultorioId: 'consultorio-042',
+        nombre_consultorio: 'Clínica Láser',
+      } as never);
+
+      const result = await service.googleExchange({
+        email: 'invitado@clinica.com',
+        given_name: 'Dr. Invitado',
+        family_name: 'Pérez',
+      });
+
+      expect(result.isRegistered).toBe(false);
+      expect(result.invitation?.isInvited).toBe(true);
+      expect(result.invitation?.consultorioId).toBe('consultorio-042');
+      expect(result.invitation?.nombre_consultorio).toBe('Clínica Láser');
+    });
+
+    it('debe retornar sesión completa para usuario con status: ACTIVE y actualizar refreshToken', async () => {
+      vi.spyOn(repository, 'findUserByEmail').mockResolvedValue({
+        email: 'activo@clinica.com',
+        cedula: '1098765432',
+        nombre_completo: 'Carlos Pérez',
+        nombres: 'Carlos',
+        apellidos: 'Pérez',
+        consultorioId: 'consultorio-001',
+        nombre_consultorio: 'Clínica Sanitas',
+        rol: 'Super_Admin',
+        customPermissions: [],
+        isCalendarLinked: false,
+        status: 'ACTIVE',
+      } as never);
+
+      vi.spyOn(repository, 'updateUserByEmail').mockResolvedValue({
+        email: 'activo@clinica.com',
+        cedula: '1098765432',
+        nombre_completo: 'Carlos Pérez',
+        nombres: 'Carlos',
+        apellidos: 'Pérez',
+        consultorioId: 'consultorio-001',
+        nombre_consultorio: 'Clínica Sanitas',
+        rol: 'Super_Admin',
+        customPermissions: [],
+        isCalendarLinked: true,
+        status: 'ACTIVE',
+      } as never);
+
+      const result = await service.googleExchange({
+        email: 'activo@clinica.com',
+        given_name: 'Carlos',
+        family_name: 'Pérez',
+        refreshToken: 'rt-new-token',
+      });
+
+      expect(result.isRegistered).toBe(true);
+      expect(result.user?.email).toBe('activo@clinica.com');
+      expect(result.workspace?.consultorioId).toBe('consultorio-001');
+      expect(repository.updateUserByEmail).toHaveBeenCalled();
+    });
+  });
+
+  describe('completeRegistration', () => {
+    const validDto = {
+      onboardingToken: 'token-test',
+      cedula: '1234567890',
+      nombres: 'Mariana',
+      apellidos: 'Ríos',
+      celular: '3001234567',
+      profesion: 'Médico Dermatólogo',
+      nombre_consultorio: 'DermoSalud IPS',
+      horarioTrabajo: {
+        diasLaborales: ['Lunes', 'Martes'],
+        horaInicio: '08:00',
+        horaFin: '17:00',
+      },
+      correo_afiliados: ['afiliado1@clinica.com'],
+    };
+
+    it('debe lanzar RpcException 409 si un correo afiliado ya pertenece a un consultorio activo', async () => {
+      vi.spyOn(repository, 'findUsersByEmails').mockResolvedValue([
+        {
+          email: 'afiliado1@clinica.com',
+          status: 'ACTIVE',
+          nombre_consultorio: 'Clínica Rival',
+        } as never,
+      ]);
+
+      await expect(
+        service.completeRegistration({
+          dto: validDto as never,
+          googleProfile: { email: 'mariana@dermo.com' },
+        })
+      ).rejects.toThrow(RpcException);
+    });
+
+    it('debe registrar exitosamente un Super_Admin con transacción ACID, consultorio y perfil', async () => {
+      vi.spyOn(repository, 'findUsersByEmails').mockResolvedValue([]);
+      vi.spyOn(repository, 'findUserByEmail').mockResolvedValue(null);
+      vi.spyOn(repository, 'getNextConsultorioId').mockResolvedValue('consultorio-001');
+      vi.spyOn(repository, 'findProfessionalByCedula').mockResolvedValue(null);
+      vi.spyOn(repository, 'createProfessional').mockResolvedValue({} as never);
+
+      const result = await service.completeRegistration({
+        dto: validDto as never,
+        googleProfile: {
+          email: 'mariana@dermo.com',
+          avatarUrl: 'https://avatar.png',
+          refreshToken: 'rt-google-secret',
+        },
+      });
+
+      expect(result.user.email).toBe('mariana@dermo.com');
+      expect(result.user.rol).toBe('Super_Admin');
+      expect(result.workspace.consultorioId).toBe('consultorio-001');
+      expect(repository.upsertUserByEmail).toHaveBeenCalled();
+      expect(repository.createProfessional).toHaveBeenCalled();
+      expect(repository.preCreateAffiliates).toHaveBeenCalledWith(
+        [
+          {
+            email: 'afiliado1@clinica.com',
+            consultorioId: 'consultorio-001',
+            nombre_consultorio: 'DermoSalud IPS',
+          },
+        ],
+        expect.anything()
+      );
     });
   });
 });

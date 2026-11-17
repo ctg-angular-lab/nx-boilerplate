@@ -108,6 +108,21 @@ export class ProceduresRepository {
       .exec();
   }
 
+  async upsertUserByEmail(
+    email: string,
+    user: Partial<AuthUser>,
+    session?: ClientSession
+  ): Promise<AuthUserDocument> {
+    const doc = await this.authUserModel
+      .findOneAndUpdate(
+        { email: email.trim().toLowerCase() },
+        { $set: user },
+        { upsert: true, new: true, session, runValidators: true }
+      )
+      .exec();
+    return doc!;
+  }
+
   async preCreateAffiliates(
     affiliates: Array<{
       email: string;

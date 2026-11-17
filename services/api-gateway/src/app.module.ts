@@ -9,6 +9,9 @@ import { DoctorsController } from './controllers/doctors.controller';
 import { AreaCodesController } from './controllers/area-codes.controller';
 import { CategoriesController } from './controllers/categories.controller';
 import { ClinicalRecordsController } from './controllers/clinical-records.controller';
+import { AuthController } from './controllers/auth.controller';
+import { JwtService } from './services/jwt.service';
+import { AuthGatewayService } from './services/auth-gateway.service';
 
 @Module({
   imports: [
@@ -65,6 +68,8 @@ import { ClinicalRecordsController } from './controllers/clinical-records.contro
     AreaCodesController,
     CategoriesController,
     ClinicalRecordsController,
+    AuthController,
   ],
+  providers: [JwtService, AuthGatewayService],
 })
 export class AppModule {}

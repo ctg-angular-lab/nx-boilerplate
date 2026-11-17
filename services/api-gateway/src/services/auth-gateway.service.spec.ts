@@ -1,0 +1,135 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { Test, TestingModule } from '@nestjs/testing';
+import { of } from 'rxjs';
+import { AuthGatewayService } from './auth-gateway.service';
+import { JwtService } from './jwt.service';
+import { CompleteRegistrationDto } from '@nx-boilerplate/shared-dtos';
+
+describe('AuthGatewayService', () => {
+  let service: AuthGatewayService;
+  let jwtService: JwtService;
+
+  const mockProceduresClient = {
+    send: vi.fn(),
+  };
+
+  beforeEach(async () => {
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        AuthGatewayService,
+        JwtService,
+        {
+          provide: 'PROCEDURES_SERVICE',
+          useValue: mockProceduresClient,
+        },
+      ],
+    }).compile();
+
+    service = module.get<AuthGatewayService>(AuthGatewayService);
+    jwtService = module.get<JwtService>(JwtService);
+  });
+
+  it('debe estar definido', () => {
+    expect(service).toBeDefined();
+  });
+
+  describe('exchangeGoogleCode', () => {
+    it('debe retornar sesión completa si el usuario ya está activo', async () => {
+      mockProceduresClient.send.mockReturnValue(
+        of({
+          isRegistered: true,
+          user: {
+            email: 'doctor@clinica.com',
+            cedula: '12345678',
+            nombre_completo: 'Carlos Ruiz',
+            consultorioId: 'consultorio-001',
+            nombre_consultorio: 'Sanitas',
+            rol: 'Super_Admin',
+            status: 'ACTIVE',
+          },
+          workspace: {
+            consultorioId: 'consultorio-001',
+            nombre_consultorio: 'Sanitas',
+          },
+        })
+      );
+
+      const result = await service.exchangeGoogleCode('dev-doctor@clinica.com');
+
+      expect(result.isRegistered).toBe(true);
+      expect(result.session).toBeDefined();
+      expect(result.session?.accessToken).toBeDefined();
+      expect(result.session?.user.email).toBe('doctor@clinica.com');
+      expect(result.session?.workspace.consultorioId).toBe('consultorio-001');
+    });
+
+    it('debe emitir un onboardingToken firmado si el usuario es nuevo', async () => {
+      mockProceduresClient.send.mockReturnValue(
+        of({
+          isRegistered: false,
+          prefill: {
+            email: 'nuevo@clinica.com',
+            nombres: 'Nuevo',
+            apellidos: 'Usuario',
+          },
+          invitation: {
+            isInvited: false,
+          },
+        })
+      );
+
+      const result = await service.exchangeGoogleCode('nuevo@clinica.com');
+
+      expect(result.isRegistered).toBe(false);
+      expect(result.onboardingToken).toBeDefined();
+      expect(result.prefill?.email).toBe('nuevo@clinica.com');
+
+      // Validar que el onboardingToken se pueda decodificar con el secret
+      const decoded = jwtService.verify(result.onboardingToken!);
+      expect(decoded['email']).toBe('nuevo@clinica.com');
+    });
+  });
+
+  describe('register', () => {
+    it('debe validar el onboardingToken y completar el registro', async () => {
+      const onboardingToken = jwtService.sign(
+        { email: 'dra.valeria@clinica.com', avatarUrl: 'https://avatar.png' },
+        { expiresInSeconds: 900 }
+      );
+
+      const dto = {
+        onboardingToken,
+        cedula: '98765432',
+        nombres: 'Valeria',
+        apellidos: 'Duque',
+        celular: '3009998877',
+        profesion: 'Dermatóloga',
+        nombre_consultorio: 'DermoClínica',
+        horarioTrabajo: { diasLaborales: ['Lunes'], horaInicio: '08:00', horaFin: '17:00' },
+      } as CompleteRegistrationDto;
+
+      mockProceduresClient.send.mockReturnValue(
+        of({
+          user: {
+            email: 'dra.valeria@clinica.com',
+            cedula: '98765432',
+            consultorioId: 'consultorio-003',
+            nombre_consultorio: 'DermoClínica',
+            rol: 'Super_Admin',
+            status: 'ACTIVE',
+          },
+          workspace: {
+            consultorioId: 'consultorio-003',
+            nombre_consultorio: 'DermoClínica',
+          },
+        })
+      );
+
+      const result = await service.register(dto);
+
+      expect(result.accessToken).toBeDefined();
+      expect(result.user.email).toBe('dra.valeria@clinica.com');
+      expect(result.workspace.consultorioId).toBe('consultorio-003');
+    });
+  });
+});

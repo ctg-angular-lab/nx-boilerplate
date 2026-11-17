@@ -11,21 +11,29 @@ import {
   IProcedureSoftDeleteResponse,
   IGetDoctorsQueryRequest,
   IMedicalCategory,
+  IAuthUser,
+  IAuthWorkspace,
+  IGooglePreFillProfile,
+  IGoogleInvitationContext,
+  UserRole,
 } from '@nx-boilerplate/api-interfaces';
 import {
   CreateProcedureDto,
   CreateProfessionalDto,
   UpdateProcedureDto,
   UpdateProfessionalDto,
+  CompleteRegistrationDto,
 } from '@nx-boilerplate/shared-dtos';
 import { ProceduresRepository } from '../repositories/procedures.repository';
 import { ActiveProfessionalDocument } from '../schemas/active-professional.schema';
+import { TokenEncryptionUtil } from '../utils/token-encryption.util';
 
 @Injectable()
 export class ProceduresDomainService {
   constructor(
     private readonly proceduresRepository: ProceduresRepository,
-    @InjectConnection() private readonly connection: Connection
+    @InjectConnection() private readonly connection: Connection,
+    private readonly tokenEncryptionUtil: TokenEncryptionUtil
   ) {}
 
   async getAll(includeInactive = false): Promise<IProcedure[]> {
@@ -453,6 +461,262 @@ export class ProceduresDomainService {
     }
 
     return updated;
+  }
+
+  async googleExchange(payload: {
+    email: string;
+    given_name: string;
+    family_name: string;
+    picture?: string;
+    refreshToken?: string;
+  }): Promise<{
+    isRegistered: boolean;
+    user?: IAuthUser;
+    workspace?: IAuthWorkspace;
+    prefill?: IGooglePreFillProfile;
+    invitation?: IGoogleInvitationContext;
+    refreshToken?: string;
+  }> {
+    const email = payload.email.trim().toLowerCase();
+    const existing = await this.proceduresRepository.findUserByEmail(email, true);
+
+    if (existing && existing.status === 'ACTIVE') {
+      const updateData: Record<string, unknown> = {};
+
+      if (payload.refreshToken) {
+        updateData['encryptedRefreshToken'] = this.tokenEncryptionUtil.encrypt(
+          payload.refreshToken
+        );
+        updateData['isCalendarLinked'] = true;
+      }
+
+      if (payload.picture && payload.picture !== existing.avatarUrl) {
+        updateData['avatarUrl'] = payload.picture;
+      }
+
+      let userDoc = existing;
+      if (Object.keys(updateData).length > 0) {
+        const updated = await this.proceduresRepository.updateUserByEmail(
+          email,
+          updateData
+        );
+        if (updated) {
+          userDoc = updated;
+        }
+      }
+
+      const user: IAuthUser = {
+        email: userDoc.email,
+        cedula: userDoc.cedula,
+        nombre_completo: userDoc.nombre_completo,
+        nombres: userDoc.nombres,
+        apellidos: userDoc.apellidos,
+        celular: userDoc.celular,
+        avatarUrl: userDoc.avatarUrl,
+        consultorioId: userDoc.consultorioId,
+        nombre_consultorio: userDoc.nombre_consultorio,
+        rol: userDoc.rol,
+        customPermissions: userDoc.customPermissions || [],
+        isCalendarLinked: userDoc.isCalendarLinked,
+        status: userDoc.status,
+      };
+
+      const workspace: IAuthWorkspace = {
+        consultorioId: userDoc.consultorioId,
+        nombre_consultorio: userDoc.nombre_consultorio,
+      };
+
+      return {
+        isRegistered: true,
+        user,
+        workspace,
+      };
+    }
+
+    return {
+      isRegistered: false,
+      prefill: {
+        email,
+        nombres: payload.given_name || '',
+        apellidos: payload.family_name || '',
+        avatarUrl: payload.picture,
+      },
+      invitation: {
+        isInvited: existing?.status === 'INVITED',
+        consultorioId: existing?.consultorioId,
+        nombre_consultorio: existing?.nombre_consultorio,
+      },
+      refreshToken: payload.refreshToken,
+    };
+  }
+
+  async completeRegistration(payload: {
+    dto: CompleteRegistrationDto;
+    googleProfile: {
+      email: string;
+      avatarUrl?: string;
+      refreshToken?: string;
+    };
+  }): Promise<{
+    user: IAuthUser;
+    workspace: IAuthWorkspace;
+  }> {
+    const { dto, googleProfile } = payload;
+    const email = googleProfile.email.trim().toLowerCase();
+
+    // 1. Anti-colisión en correo_afiliados
+    if (dto.correo_afiliados && dto.correo_afiliados.length > 0) {
+      const normalizedAffiliates = dto.correo_afiliados.map((e) =>
+        e.trim().toLowerCase()
+      );
+      const existingAffiliates =
+        await this.proceduresRepository.findUsersByEmails(normalizedAffiliates);
+
+      for (const affiliate of existingAffiliates) {
+        if (affiliate.status === 'ACTIVE') {
+          throw new RpcException({
+            status: 'error',
+            code: 409,
+            message: `El correo "${affiliate.email}" ya pertenece a un consultorio activo ("${affiliate.nombre_consultorio}")`,
+            timestamp: new Date().toISOString(),
+          });
+        }
+      }
+    }
+
+    // 2. Comprobar registrante
+    const existingRegistrant =
+      await this.proceduresRepository.findUserByEmail(email);
+    if (existingRegistrant && existingRegistrant.status === 'ACTIVE') {
+      throw new RpcException({
+        status: 'error',
+        code: 409,
+        message: `El usuario con correo "${email}" ya se encuentra registrado y activo`,
+        timestamp: new Date().toISOString(),
+      });
+    }
+
+    const isInvited = existingRegistrant?.status === 'INVITED';
+    const rol: UserRole = isInvited
+      ? dto.rol || 'Medico_Afiliado'
+      : 'Super_Admin';
+
+    // 3. Transacción ACID MongoDB
+    const session = await this.connection.startSession();
+    let createdUser: IAuthUser;
+    let createdWorkspace: IAuthWorkspace;
+
+    try {
+      await session.withTransaction(async () => {
+        let finalConsultorioId = '';
+        let finalNombreConsultorio = '';
+
+        if (isInvited && existingRegistrant) {
+          finalConsultorioId = existingRegistrant.consultorioId;
+          finalNombreConsultorio = existingRegistrant.nombre_consultorio;
+        } else {
+          finalConsultorioId =
+            await this.proceduresRepository.getNextConsultorioId(session);
+          finalNombreConsultorio =
+            dto.nombre_consultorio?.trim() || finalConsultorioId;
+        }
+
+        const nombreCompleto = `${dto.nombres.trim()} ${dto.apellidos.trim()}`;
+        let encryptedRefreshToken: string | undefined;
+
+        if (googleProfile.refreshToken) {
+          encryptedRefreshToken = this.tokenEncryptionUtil.encrypt(
+            googleProfile.refreshToken
+          );
+        }
+
+        const userDoc = await this.proceduresRepository.upsertUserByEmail(
+          email,
+          {
+            email,
+            cedula: dto.cedula.trim(),
+            nombre_completo: nombreCompleto,
+            nombres: dto.nombres.trim(),
+            apellidos: dto.apellidos.trim(),
+            celular: dto.celular.trim(),
+            avatarUrl: googleProfile.avatarUrl,
+            consultorioId: finalConsultorioId,
+            nombre_consultorio: finalNombreConsultorio,
+            rol,
+            customPermissions: [],
+            isCalendarLinked: !!encryptedRefreshToken,
+            status: 'ACTIVE',
+            ...(encryptedRefreshToken ? { encryptedRefreshToken } : {}),
+          },
+          session
+        );
+
+        // Si el rol es clínico, crear perfil en profesionalesActivos si no existe
+        if (rol === 'Super_Admin' || rol === 'Medico_Afiliado') {
+          const existingDoctor =
+            await this.proceduresRepository.findProfessionalByCedula(
+              dto.cedula.trim(),
+              session
+            );
+
+          if (!existingDoctor) {
+            await this.proceduresRepository.createProfessional(
+              {
+                cedula: dto.cedula.trim(),
+                nombres: dto.nombres.trim(),
+                apellidos: dto.apellidos.trim(),
+                profesion: dto.profesion.trim(),
+                specialtyCategory: dto.specialtyCategory,
+                actoAdministrativo: dto.actoAdministrativo?.trim(),
+                email,
+                horarioTrabajo: dto.horarioTrabajo,
+                isActive: true,
+                procedimientosRelacionados: [],
+              },
+              session
+            );
+          }
+        }
+
+        // Si no es invitado, pre-crear los afiliados en estado INVITED
+        if (!isInvited && dto.correo_afiliados && dto.correo_afiliados.length > 0) {
+          const affiliates = dto.correo_afiliados.map((affEmail) => ({
+            email: affEmail.trim().toLowerCase(),
+            consultorioId: finalConsultorioId,
+            nombre_consultorio: finalNombreConsultorio,
+          }));
+          await this.proceduresRepository.preCreateAffiliates(affiliates, session);
+        }
+
+        createdUser = {
+          email: userDoc.email,
+          cedula: userDoc.cedula,
+          nombre_completo: userDoc.nombre_completo,
+          nombres: userDoc.nombres,
+          apellidos: userDoc.apellidos,
+          celular: userDoc.celular,
+          avatarUrl: userDoc.avatarUrl,
+          consultorioId: userDoc.consultorioId,
+          nombre_consultorio: userDoc.nombre_consultorio,
+          rol: userDoc.rol,
+          customPermissions: userDoc.customPermissions || [],
+          isCalendarLinked: userDoc.isCalendarLinked,
+          status: userDoc.status,
+        };
+
+        createdWorkspace = {
+          consultorioId: finalConsultorioId,
+          nombre_consultorio: finalNombreConsultorio,
+        };
+      });
+    } finally {
+      await session.endSession();
+    }
+
+    return {
+      user: createdUser!,
+      workspace: createdWorkspace!,
+    };
   }
 }
 
