@@ -25,7 +25,10 @@ export const ProfessionalSpecialtyCategorySchema =
 
 @Schema({ collection: 'profesionalesActivos', timestamps: true })
 export class ActiveProfessional implements IActiveProfessional {
-  @Prop({ required: true, unique: true, index: true })
+  @Prop({ required: true, index: true, default: 'consultorio-default' })
+  consultorioId!: string;
+
+  @Prop({ required: true, index: true })
   cedula!: string;
 
   @Prop({ required: true })
@@ -87,4 +90,5 @@ export class ActiveProfessional implements IActiveProfessional {
 
 export const ActiveProfessionalSchema = SchemaFactory.createForClass(ActiveProfessional);
 
+ActiveProfessionalSchema.index({ consultorioId: 1, cedula: 1 }, { unique: true });
 ActiveProfessionalSchema.index({ 'specialtyCategory.slug': 1 });

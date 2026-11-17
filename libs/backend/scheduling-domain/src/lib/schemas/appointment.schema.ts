@@ -13,6 +13,9 @@ export enum AppointmentStatus {
 
 @Schema({ collection: 'appointments', timestamps: true })
 export class Appointment {
+  @Prop({ required: true, index: true, default: 'consultorio-default' })
+  consultorioId!: string;
+
   @Prop({ required: true, unique: true, index: true })
   appointmentId!: string;
 
@@ -75,3 +78,7 @@ export class Appointment {
 }
 
 export const AppointmentSchema = SchemaFactory.createForClass(Appointment);
+
+AppointmentSchema.index({ consultorioId: 1, appointmentId: 1 });
+AppointmentSchema.index({ consultorioId: 1, startTime: 1 });
+AppointmentSchema.index({ consultorioId: 1, doctorEmail: 1 });

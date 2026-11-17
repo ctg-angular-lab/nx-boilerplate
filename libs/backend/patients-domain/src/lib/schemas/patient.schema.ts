@@ -52,7 +52,10 @@ export const PatientResponsibleSchema = SchemaFactory.createForClass(PatientResp
 
 @Schema({ collection: 'patients', timestamps: true })
 export class Patient {
-  @Prop({ required: true, unique: true, index: true })
+  @Prop({ required: true, index: true, default: 'consultorio-default' })
+  consultorioId!: string;
+
+  @Prop({ required: true, index: true })
   cedula!: string;
 
   @Prop({ type: String, default: 'CC' })
@@ -117,3 +120,5 @@ export class Patient {
 }
 
 export const PatientSchema = SchemaFactory.createForClass(Patient);
+
+PatientSchema.index({ consultorioId: 1, cedula: 1 }, { unique: true });
