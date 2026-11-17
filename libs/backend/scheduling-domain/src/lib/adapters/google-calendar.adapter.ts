@@ -1,4 +1,6 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
 import { RpcException } from '@nestjs/microservices';
 import { google, calendar_v3 } from 'googleapis';
 import * as fs from 'fs';
@@ -9,13 +11,24 @@ import {
   ITimeSlot,
   ICreateAppointmentEvent,
 } from '../ports/calendar-provider.port';
+import {
+  DoctorCalendarTokenDocument,
+  DoctorCalendarTokenReadModel,
+} from '../schemas/doctor-calendar-token.read-model';
+import { CalendarTokenDecryptUtil } from '../utils/calendar-token-decrypt.util';
 
 @Injectable()
 export class GoogleCalendarAdapter implements ICalendarProvider {
   private readonly logger = new Logger(GoogleCalendarAdapter.name);
   private calendarClient!: calendar_v3.Calendar;
 
-  constructor() {
+  constructor(
+    @Optional()
+    @InjectModel(DoctorCalendarTokenReadModel.name)
+    private readonly doctorTokenModel?: Model<DoctorCalendarTokenDocument>,
+    @Optional()
+    private readonly decryptUtil?: CalendarTokenDecryptUtil
+  ) {
     this.initGoogleClient();
   }
 
@@ -35,9 +48,10 @@ export class GoogleCalendarAdapter implements ICalendarProvider {
       }
 
       if (!clientEmail || !privateKey) {
-        throw new Error(
-          'Faltan variables de autenticación de Google Calendar (GOOGLE_SERVICE_ACCOUNT_EMAIL / GOOGLE_PRIVATE_KEY o GOOGLE_APPLICATION_CREDENTIALS)'
+        this.logger.warn(
+          'Faltan variables de Service Account de Google Calendar. Se operará exclusivamente con tokens OAuth delegados.'
         );
+        return;
       }
 
       const normalizedPrivateKey = privateKey.replace(/\\n/g, '\n');
@@ -52,13 +66,61 @@ export class GoogleCalendarAdapter implements ICalendarProvider {
       this.logger.log('Cliente Google Calendar v3 inicializado exitosamente');
     } catch (error) {
       this.logger.error(`Error al inicializar cliente de Google Calendar: ${(error as Error).message}`);
-      throw new RpcException(`Error de autenticación con Google Calendar: ${(error as Error).message}`);
     }
+  }
+
+  /**
+   * Resuelve el cliente de Google Calendar para el médico especificado:
+   * 1. Si el médico tiene token OAuth delegado en auth-users, lo descifra y opera con sus permisos.
+   * 2. Si no, recurre al cliente de Service Account corporativo por defecto.
+   */
+  private async getCalendarClient(doctorEmail: string): Promise<calendar_v3.Calendar> {
+    if (this.doctorTokenModel && this.decryptUtil) {
+      try {
+        const doctorDoc = await this.doctorTokenModel
+          .findOne({ email: doctorEmail.toLowerCase().trim() })
+          .exec();
+
+        if (
+          doctorDoc &&
+          doctorDoc.isCalendarLinked &&
+          doctorDoc.encryptedRefreshToken
+        ) {
+          const decryptedToken = this.decryptUtil.decrypt(
+            doctorDoc.encryptedRefreshToken
+          );
+
+          if (decryptedToken) {
+            const oauth2Client = new google.auth.OAuth2(
+              process.env['GOOGLE_CLIENT_ID'] || '',
+              process.env['GOOGLE_CLIENT_SECRET'] || ''
+            );
+            oauth2Client.setCredentials({ refresh_token: decryptedToken });
+            return google.calendar({ version: 'v3', auth: oauth2Client });
+          }
+        }
+      } catch (err) {
+        this.logger.warn(
+          `No se pudo resolver el token delegado para ${doctorEmail}, usando fallback corporativo: ${
+            (err as Error).message
+          }`
+        );
+      }
+    }
+
+    if (!this.calendarClient) {
+      throw new RpcException(
+        `No hay credenciales válidas (OAuth delegado ni Service Account) para acceder al calendario de ${doctorEmail}`
+      );
+    }
+
+    return this.calendarClient;
   }
 
   async getEventsInRange(doctorEmail: string, fromDate: Date, toDate: Date): Promise<ICalendarEventItem[]> {
     try {
-      const response = await this.calendarClient.events.list({
+      const client = await this.getCalendarClient(doctorEmail);
+      const response = await client.events.list({
         calendarId: doctorEmail,
         timeMin: fromDate.toISOString(),
         timeMax: toDate.toISOString(),
@@ -151,7 +213,8 @@ export class GoogleCalendarAdapter implements ICalendarProvider {
         `Notas: ${eventData.notes || 'Ninguna'}`,
       ];
 
-      const response = await this.calendarClient.events.insert({
+      const client = await this.getCalendarClient(eventData.doctorEmail);
+      const response = await client.events.insert({
         calendarId: eventData.doctorEmail,
         sendUpdates: 'none',
         requestBody: {
@@ -209,7 +272,8 @@ export class GoogleCalendarAdapter implements ICalendarProvider {
       const colorId = isConfirmed ? '10' : '11';
       const eventStatus = isConfirmed ? 'confirmed' : 'cancelled';
 
-      await this.calendarClient.events.patch({
+      const client = await this.getCalendarClient(doctorEmail);
+      await client.events.patch({
         calendarId: doctorEmail,
         eventId,
         sendUpdates: 'none',
