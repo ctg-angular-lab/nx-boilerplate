@@ -16,6 +16,7 @@ import {
   ActiveProfessionalDocument,
 } from '../schemas/active-professional.schema';
 import { Category, CategoryDocument } from '../schemas/category.schema';
+import { AuthUser, AuthUserDocument } from '../schemas/auth-user.schema';
 
 @Injectable()
 export class ProceduresRepository {
@@ -30,6 +31,8 @@ export class ProceduresRepository {
     private readonly counterModel: Model<CounterDocument>,
     @InjectModel(Category.name)
     private readonly categoryModel: Model<CategoryDocument>,
+    @InjectModel(AuthUser.name)
+    private readonly authUserModel: Model<AuthUserDocument>,
     @InjectConnection()
     private readonly connection: Connection
   ) {}
@@ -48,6 +51,91 @@ export class ProceduresRepository {
       .toString()
       .padStart(3, '0');
     return `PROC-EST-${paddedNumber}`;
+  }
+
+  async getNextConsultorioId(session?: ClientSession): Promise<string> {
+    const sequenceDocument = await this.counterModel.findByIdAndUpdate(
+      'consultorioId',
+      { $inc: { sequence_value: 1 } },
+      { new: true, upsert: true, session }
+    );
+    const paddedNumber = sequenceDocument.sequence_value
+      .toString()
+      .padStart(3, '0');
+    return `consultorio-${paddedNumber}`;
+  }
+
+  async findUserByEmail(
+    email: string,
+    includeSecret = false
+  ): Promise<AuthUserDocument | null> {
+    const query = this.authUserModel.findOne({
+      email: email.trim().toLowerCase(),
+    });
+    if (includeSecret) {
+      query.select('+encryptedRefreshToken');
+    }
+    return query.exec();
+  }
+
+  async findUsersByEmails(emails: string[]): Promise<AuthUserDocument[]> {
+    const normalized = emails.map((e) => e.trim().toLowerCase());
+    return this.authUserModel.find({ email: { $in: normalized } }).exec();
+  }
+
+  async createUser(
+    user: Partial<AuthUser>,
+    session?: ClientSession
+  ): Promise<AuthUserDocument> {
+    const created = new this.authUserModel({
+      ...user,
+      email: user.email?.trim().toLowerCase(),
+    });
+    return created.save({ session });
+  }
+
+  async updateUserByEmail(
+    email: string,
+    update: Partial<AuthUser>,
+    session?: ClientSession
+  ): Promise<AuthUserDocument | null> {
+    return this.authUserModel
+      .findOneAndUpdate(
+        { email: email.trim().toLowerCase() },
+        { $set: update },
+        { new: true, session }
+      )
+      .exec();
+  }
+
+  async preCreateAffiliates(
+    affiliates: Array<{
+      email: string;
+      consultorioId: string;
+      nombre_consultorio: string;
+    }>,
+    session?: ClientSession
+  ): Promise<void> {
+    for (const aff of affiliates) {
+      await this.authUserModel.updateOne(
+        { email: aff.email.trim().toLowerCase() },
+        {
+          $setOnInsert: {
+            email: aff.email.trim().toLowerCase(),
+            nombre_completo: '',
+            nombres: '',
+            apellidos: '',
+            consultorioId: aff.consultorioId,
+            nombre_consultorio: aff.nombre_consultorio,
+            rol: 'Medico_Afiliado',
+            customPermissions: [],
+            isCalendarLinked: false,
+            status: 'INVITED',
+          },
+        },
+        { upsert: true, session }
+      );
+    }
   }
 
   async ensureProcedureCounter(): Promise<void> {

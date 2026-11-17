@@ -7,3 +7,5 @@ export * from './lib/seeders/procedures.seeder';
 export * from './lib/schemas/area-code.schema';
 export * from './lib/schemas/counter.schema';
 export * from './lib/schemas/category.schema';
+export * from './lib/schemas/auth-user.schema';
+export * from './lib/utils/token-encryption.util';
