@@ -25,6 +25,7 @@ export interface IAuthUser {
 export interface IAuthWorkspace {
   consultorioId: string;
   nombre_consultorio: string;
+  hasAffiliates?: boolean;
 }
 
 export interface IAuthSessionResponse {

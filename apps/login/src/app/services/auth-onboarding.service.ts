@@ -2,6 +2,7 @@ import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
 import {
+  IApiResponse,
   IAreaCode,
   IAuthSessionResponse,
   ICompleteRegistrationRequest,
@@ -10,7 +11,7 @@ import {
   IGooglePreFillResponse,
   IMedicalCategory,
 } from '@nx-boilerplate/api-interfaces';
-import { SessionStateService } from '@nx-boilerplate/data-access';
+import { API_BASE_URL, SessionStateService } from '@nx-boilerplate/data-access';
 
 export type AuthFlowStage =
   | 'WELCOME'
@@ -23,8 +24,27 @@ export type AuthFlowStage =
 })
 export class AuthOnboardingService {
   private readonly http = inject(HttpClient);
+  private readonly baseUrl = inject(API_BASE_URL);
   private readonly sessionState = inject(SessionStateService);
   private readonly router = inject(Router);
+
+  private resolveUrl(path: string): string {
+    const cleanBase = this.baseUrl.replace(/\/+$/, '');
+    const cleanPath = path.startsWith('/') ? path : `/${path}`;
+    return `${cleanBase}${cleanPath}`;
+  }
+
+  private unwrapData<T>(res: T | IApiResponse<T>): T {
+    if (
+      res &&
+      typeof res === 'object' &&
+      'data' in res &&
+      (res as IApiResponse<T>).data !== undefined
+    ) {
+      return (res as IApiResponse<T>).data as T;
+    }
+    return res as T;
+  }
 
   // Señales de reactividad del flujo
   readonly flowStage = signal<AuthFlowStage>('WELCOME');
@@ -99,10 +119,19 @@ export class AuthOnboardingService {
     this.flowStage.set('EXCHANGING_CODE');
     this.errorMessage.set(null);
 
+    const redirectUri = `${window.location.origin}/login`;
+
     this.http
-      .post<IGooglePreFillResponse>('/api/auth/google/exchange', { code })
+      .post<IGooglePreFillResponse | IApiResponse<IGooglePreFillResponse>>(
+        this.resolveUrl('/api/auth/google/exchange'),
+        {
+          code,
+          redirectUri,
+        }
+      )
       .subscribe({
-        next: (response) => {
+        next: (rawResponse) => {
+          const response = this.unwrapData(rawResponse);
           if (response.isRegistered && response.session) {
             // Usuario ya registrado con sesión activa directa
             this.sessionState.setSession(response.session);
@@ -132,25 +161,33 @@ export class AuthOnboardingService {
   loadCatalogs(): void {
     this.isLoadingCatalogs.set(true);
 
-    this.http.get<IMedicalCategory[]>('/api/categories').subscribe({
-      next: (categories) => {
-        this.categories.set(categories || []);
-      },
-      error: () => {
-        this.categories.set([]);
-      },
-    });
+    this.http
+      .get<IMedicalCategory[] | IApiResponse<IMedicalCategory[]>>(
+        this.resolveUrl('/api/categories')
+      )
+      .subscribe({
+        next: (res) => {
+          this.categories.set(this.unwrapData(res) || []);
+        },
+        error: () => {
+          this.categories.set([]);
+        },
+      });
 
-    this.http.get<IAreaCode[]>('/api/area-codes').subscribe({
-      next: (codes) => {
-        this.areaCodes.set(codes || []);
-        this.isLoadingCatalogs.set(false);
-      },
-      error: () => {
-        this.areaCodes.set([]);
-        this.isLoadingCatalogs.set(false);
-      },
-    });
+    this.http
+      .get<IAreaCode[] | IApiResponse<IAreaCode[]>>(
+        this.resolveUrl('/api/area-codes')
+      )
+      .subscribe({
+        next: (res) => {
+          this.areaCodes.set(this.unwrapData(res) || []);
+          this.isLoadingCatalogs.set(false);
+        },
+        error: () => {
+          this.areaCodes.set([]);
+          this.isLoadingCatalogs.set(false);
+        },
+      });
   }
 
   /**
@@ -175,9 +212,13 @@ export class AuthOnboardingService {
     };
 
     this.http
-      .post<IAuthSessionResponse>('/api/auth/register', payload)
+      .post<IAuthSessionResponse | IApiResponse<IAuthSessionResponse>>(
+        this.resolveUrl('/api/auth/register'),
+        payload
+      )
       .subscribe({
-        next: (sessionResponse) => {
+        next: (rawResponse) => {
+          const sessionResponse = this.unwrapData(rawResponse);
           this.sessionState.setSession(sessionResponse);
           this.router.navigate(['/dashboard']);
         },

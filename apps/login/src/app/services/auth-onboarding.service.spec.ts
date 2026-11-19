@@ -87,9 +87,12 @@ describe('AuthOnboardingService', () => {
 
       expect(service.flowStage()).toBe('EXCHANGING_CODE');
 
-      const req = httpTesting.expectOne('/api/auth/google/exchange');
+      const req = httpTesting.expectOne('http://localhost:3000/api/auth/google/exchange');
       expect(req.request.method).toBe('POST');
-      expect(req.request.body).toEqual({ code: 'code-google' });
+      expect(req.request.body).toEqual({
+        code: 'code-google',
+        redirectUri: `${window.location.origin}/login`,
+      });
 
       req.flush({
         isRegistered: true,
@@ -106,7 +109,7 @@ describe('AuthOnboardingService', () => {
 
       service.exchangeGoogleCode('code-google', 'state-nuevo-xyz');
 
-      const req = httpTesting.expectOne('/api/auth/google/exchange');
+      const req = httpTesting.expectOne('http://localhost:3000/api/auth/google/exchange');
       req.flush({
         isRegistered: false,
         onboardingToken: 'token-onboarding-123',
@@ -115,10 +118,10 @@ describe('AuthOnboardingService', () => {
       });
 
       // Se disparan las cargas de catálogos
-      const reqCats = httpTesting.expectOne('/api/categories');
+      const reqCats = httpTesting.expectOne('http://localhost:3000/api/categories');
       reqCats.flush([]);
 
-      const reqCodes = httpTesting.expectOne('/api/area-codes');
+      const reqCodes = httpTesting.expectOne('http://localhost:3000/api/area-codes');
       reqCodes.flush([]);
 
       expect(service.flowStage()).toBe('ONBOARDING_FORM');
@@ -146,7 +149,7 @@ describe('AuthOnboardingService', () => {
 
       expect(service.flowStage()).toBe('SUBMITTING');
 
-      const req = httpTesting.expectOne('/api/auth/register');
+      const req = httpTesting.expectOne('http://localhost:3000/api/auth/register');
       expect(req.request.method).toBe('POST');
       expect(req.request.body.onboardingToken).toBe('token-test-xyz');
       expect(req.request.body.cedula).toBe('12345678');

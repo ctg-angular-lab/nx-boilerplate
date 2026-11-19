@@ -83,6 +83,16 @@ export class ProceduresRepository {
     return this.authUserModel.find({ email: { $in: normalized } }).exec();
   }
 
+  async countUsersByConsultorio(
+    consultorioId: string,
+    session?: ClientSession
+  ): Promise<number> {
+    return this.authUserModel
+      .countDocuments({ consultorioId })
+      .session(session || null)
+      .exec();
+  }
+
   async createUser(
     user: Partial<AuthUser>,
     session?: ClientSession
@@ -167,8 +177,25 @@ export class ProceduresRepository {
     }
   }
 
-  async findAll(includeInactive = false): Promise<IProcedure[]> {
-    const filter = includeInactive ? {} : { isActive: { $ne: false } };
+  async findAll(
+    includeInactive = false,
+    consultorioId?: string
+  ): Promise<IProcedure[]> {
+    const filter: Record<string, unknown> = includeInactive
+      ? {}
+      : { isActive: { $ne: false } };
+
+    if (consultorioId) {
+      if (consultorioId === 'consultorio-default') {
+        filter['$or'] = [
+          { consultorioId: 'consultorio-default' },
+          { consultorioId: { $exists: false } },
+        ];
+      } else {
+        filter['consultorioId'] = consultorioId;
+      }
+    }
+
     return this.procedureModel
       .find(filter)
       .select('-_id -__v -createdAt -updatedAt')
@@ -268,6 +295,17 @@ export class ProceduresRepository {
 
     if (options.categorySlug) {
       query['specialtyCategory.slug'] = options.categorySlug;
+    }
+
+    if (options.consultorioId) {
+      if (options.consultorioId === 'consultorio-default') {
+        query['$or'] = [
+          { consultorioId: 'consultorio-default' },
+          { consultorioId: { $exists: false } },
+        ];
+      } else {
+        query['consultorioId'] = options.consultorioId;
+      }
     }
 
     return this.professionalModel

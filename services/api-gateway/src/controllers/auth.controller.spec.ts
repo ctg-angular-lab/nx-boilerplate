@@ -50,7 +50,10 @@ describe('AuthController', () => {
     const result = await controller.googleExchange(dto);
 
     expect(result).toEqual(expectedResponse);
-    expect(service.exchangeGoogleCode).toHaveBeenCalledWith('auth-code-123');
+    expect(service.exchangeGoogleCode).toHaveBeenCalledWith(
+      'auth-code-123',
+      undefined
+    );
   });
 
   it('debe delegar register al servicio con el payload de registro', async () => {

@@ -27,6 +27,7 @@
       mat-flat-button
       type="button"
       id="btn-agregar-profesional"
+      [disabled]="!canAddProfessionals()"
       (click)="onAddNew()"
     >
       <span class="material-symbols-outlined">add</span>

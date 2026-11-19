@@ -56,5 +56,6 @@ vitest.config.*.timestamp*
 clinica-citas-backend-*.json
 *credentials*.json
 *service-account*.json
+*client_secret*.json
 *.key.json
 .secrets/

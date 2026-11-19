@@ -126,4 +126,8 @@ export class CreatePatientDto implements ICreatePatientRequest {
   @IsOptional()
   @IsString({ message: 'Las recomendaciones deben ser una cadena de texto' })
   recomendaciones?: string;
+
+  @IsOptional()
+  @IsString({ message: 'El consultorioId debe ser una cadena de texto' })
+  consultorioId?: string;
 }

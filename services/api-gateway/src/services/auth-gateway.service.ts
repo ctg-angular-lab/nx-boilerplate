@@ -53,7 +53,10 @@ export class AuthGatewayService {
   /**
    * Intercambia el authorization code de Google por tokens de usuario y verifica el estado de registro
    */
-  async exchangeGoogleCode(code: string): Promise<IGooglePreFillResponse> {
+  async exchangeGoogleCode(
+    code: string,
+    redirectUri?: string
+  ): Promise<IGooglePreFillResponse> {
     let email = '';
     let givenName = '';
     let familyName = '';
@@ -66,7 +69,15 @@ export class AuthGatewayService {
         process.env['GOOGLE_CLIENT_ID'] &&
         process.env['GOOGLE_CLIENT_SECRET']
       ) {
-        const { tokens } = await this.oauth2Client.getToken(code);
+        const effectiveRedirectUri =
+          redirectUri ||
+          process.env['GOOGLE_REDIRECT_URI'] ||
+          'http://localhost:4200/login';
+
+        const { tokens } = await this.oauth2Client.getToken({
+          code,
+          redirect_uri: effectiveRedirectUri,
+        });
         this.oauth2Client.setCredentials(tokens);
 
         const oauth2 = google.oauth2({

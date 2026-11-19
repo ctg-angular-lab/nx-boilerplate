@@ -80,6 +80,7 @@ describe('ProceduresDomainService', () => {
             softDeleteIfFree: vi.fn(),
             findUserByEmail: vi.fn().mockResolvedValue(null),
             findUsersByEmails: vi.fn().mockResolvedValue([]),
+            countUsersByConsultorio: vi.fn().mockResolvedValue(1),
             updateUserByEmail: vi.fn().mockResolvedValue(null),
             upsertUserByEmail: vi.fn().mockImplementation((email, user) => Promise.resolve({ ...user, email })),
             getNextConsultorioId: vi.fn().mockResolvedValue('consultorio-001'),

@@ -180,54 +180,7 @@ export class DashboardStateService {
       .get<IActiveProfessional[]>('/api/doctors')
       .pipe(
         map((res) => res.data ?? []),
-        catchError(() => {
-          // Fallback resiliente si el backend está offline
-          const fallbackDocs: IActiveProfessional[] = [
-            {
-              cedula: '1001',
-              nombres: 'Alejandro',
-              apellidos: 'Gómez',
-              email: 'alejandro.gomez@clinica.com',
-              profesion: 'Medicina General',
-              isActive: true,
-              horarioTrabajo: {
-                diasLaborales: ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes'],
-                horaInicio: '08:00',
-                horaFin: '17:00',
-                recesoAlmuerzo: { inicio: '12:00', fin: '13:00' },
-              },
-            },
-            {
-              cedula: '1002',
-              nombres: 'Beatriz',
-              apellidos: 'Pinzón',
-              email: 'beatriz.pinzon@clinica.com',
-              profesion: 'Dermatología',
-              isActive: true,
-              horarioTrabajo: {
-                diasLaborales: ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes'],
-                horaInicio: '09:00',
-                horaFin: '18:00',
-                recesoAlmuerzo: { inicio: '13:00', fin: '14:00' },
-              },
-            },
-            {
-              cedula: '1003',
-              nombres: 'Carlos',
-              apellidos: 'Sarmiento',
-              email: 'carlos.sarmiento@clinica.com',
-              profesion: 'Ortopedia',
-              isActive: true,
-              horarioTrabajo: {
-                diasLaborales: ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes'],
-                horaInicio: '08:00',
-                horaFin: '16:00',
-                recesoAlmuerzo: { inicio: '12:30', fin: '13:30' },
-              },
-            },
-          ];
-          return of(fallbackDocs);
-        })
+        catchError(() => of([] as IActiveProfessional[]))
       )
       .subscribe({
         next: (docs) => {
@@ -384,40 +337,7 @@ export class DashboardStateService {
         })
         .pipe(
           map((res) => res.data ?? []),
-          catchError(() => {
-            // Fallback determinista en caso de que backend esté offline o sin datos
-            const fallbackDays: IDayAvailability[] = [
-              {
-                date: formatDateYMD(this.#selectedDate()),
-                dayName: 'Viernes',
-                isCalendarSynced: true,
-                isWorkingDay: true,
-                slots: [
-                  {
-                    startTime: `${formatDateYMD(this.#selectedDate())}T09:00:00`,
-                    endTime: `${formatDateYMD(this.#selectedDate())}T09:45:00`,
-                    display: '09:00 - 09:45',
-                    colorId: null,
-                    isBookable: false,
-                    status: 'CONFIRMED',
-                    title: 'Consulta General',
-                    patient: { nombre: 'Carlos', apellidos: 'Ruiz', cedula: '445566', correo: 'carlos@mail.com', celular: '3001112233' },
-                  },
-                  {
-                    startTime: `${formatDateYMD(this.#selectedDate())}T10:30:00`,
-                    endTime: `${formatDateYMD(this.#selectedDate())}T11:15:00`,
-                    display: '10:30 - 11:15',
-                    colorId: null,
-                    isBookable: false,
-                    status: 'TENTATIVE',
-                    title: 'Revisión Médica',
-                    patient: { nombre: 'Elena', apellidos: 'Castro', cedula: '778899', correo: 'elena@mail.com', celular: '3004445566' },
-                  },
-                ],
-              },
-            ];
-            return of(fallbackDays);
-          })
+          catchError(() => of([] as IDayAvailability[]))
         );
     });
 
@@ -460,38 +380,7 @@ export class DashboardStateService {
       })
       .pipe(
         map((res) => res.data ?? []),
-        catchError(() => {
-          // Fallback determinista en caso de que backend esté offline o sin datos
-          const fallbackDays: IDayAvailability[] = [
-            {
-              date: formatDateYMD(this.#selectedDate()),
-              dayName: 'Viernes',
-              isCalendarSynced: true,
-              isWorkingDay: true,
-              slots: [
-                {
-                  startTime: `${formatDateYMD(this.#selectedDate())}T09:00:00`,
-                  endTime: `${formatDateYMD(this.#selectedDate())}T09:45:00`,
-                  display: '09:00 - 09:45',
-                  colorId: null,
-                  isBookable: false,
-                  status: 'CONFIRMED',
-                  title: 'Consulta General',
-                },
-                {
-                  startTime: `${formatDateYMD(this.#selectedDate())}T10:30:00`,
-                  endTime: `${formatDateYMD(this.#selectedDate())}T11:15:00`,
-                  display: '10:30 - 11:15',
-                  colorId: null,
-                  isBookable: false,
-                  status: 'TENTATIVE',
-                  title: 'Revisión Médica',
-                },
-              ],
-            },
-          ];
-          return of(fallbackDays);
-        })
+        catchError(() => of([] as IDayAvailability[]))
       )
       .subscribe((days) => {
         this.#monthlyAvailabilityCache.update((prev) => ({

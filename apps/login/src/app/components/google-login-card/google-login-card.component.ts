@@ -50,7 +50,7 @@ import { AuthOnboardingService } from '../../services/auth-onboarding.service';
             </div>
           } @else {
             <p class="login-description">
-              Inicia sesión con tu cuenta corporativa o personal de Google para acceder a tu consultorio y sincronizar tu agenda automáticamente con Google Calendar.
+              Inicia sesión con tu cuenta corporativa o personal de Google(Gmail)
             </p>
 
             <div class="actions-wrapper">

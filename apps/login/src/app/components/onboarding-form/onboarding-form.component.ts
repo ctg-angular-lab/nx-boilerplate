@@ -21,6 +21,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatChipsModule } from '@angular/material/chips';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import {
   IAreaCode,
   IMedicalCategory,
@@ -44,6 +45,7 @@ import { AuthOnboardingService } from '../../services/auth-onboarding.service';
     MatIconModule,
     MatChipsModule,
     MatProgressSpinnerModule,
+    MatSlideToggleModule,
   ],
   template: `
     <div class="onboarding-container">
@@ -51,11 +53,13 @@ import { AuthOnboardingService } from '../../services/auth-onboarding.service';
         <!-- Header con avatar de Google y bienvenida -->
         <mat-card-header class="onboarding-header">
           <div class="user-avatar-wrapper">
-            @if (prefill()?.avatarUrl) {
+            @if (prefill()?.avatarUrl && !avatarLoadError()) {
               <img
                 [src]="prefill()?.avatarUrl"
                 alt="Avatar de usuario"
                 class="user-avatar"
+                referrerpolicy="no-referrer"
+                (error)="avatarLoadError.set(true)"
               />
             } @else {
               <div class="avatar-fallback">
@@ -72,7 +76,7 @@ import { AuthOnboardingService } from '../../services/auth-onboarding.service';
               <strong>{{ invitation()?.nombre_consultorio || 'Médico' }}</strong
               >. Completa tu perfil profesional para comenzar.
             } @else {
-              Completa los datos de tu consultorio y perfil médico para configurar tu espacio de trabajo.
+              Completa los datos para personalizar tu espacio de trabajo.
             }
           </mat-card-subtitle>
         </mat-card-header>
@@ -93,7 +97,7 @@ import { AuthOnboardingService } from '../../services/auth-onboarding.service';
                 1. Datos del Profesional
               </h3>
 
-              <mat-form-field appearance="outline" class="w-full">
+              <mat-form-field appearance="outline" class="w-full has-hint">
                 <mat-label>Correo Electrónico (Google)</mat-label>
                 <input matInput formControlName="email" readonly />
                 <mat-icon matSuffix class="verified-icon">verified</mat-icon>
@@ -202,7 +206,7 @@ import { AuthOnboardingService } from '../../services/auth-onboarding.service';
                   </div>
                 </div>
 
-                <mat-form-field appearance="outline" class="w-full">
+                <mat-form-field appearance="outline" class="w-full has-hint">
                   <mat-label>Rol Asignado en el Consultorio</mat-label>
                   <mat-select formControlName="rol">
                     <mat-option value="Medico_Afiliado">Médico Afiliado</mat-option>
@@ -211,7 +215,7 @@ import { AuthOnboardingService } from '../../services/auth-onboarding.service';
                   <mat-hint>Determina los permisos dentro del consultorio anfitrión</mat-hint>
                 </mat-form-field>
               } @else {
-                <mat-form-field appearance="outline" class="w-full">
+                <mat-form-field appearance="outline" class="w-full has-hint">
                   <mat-label>Nombre del Consultorio (Opcional)</mat-label>
                   <input
                     matInput
@@ -222,44 +226,57 @@ import { AuthOnboardingService } from '../../services/auth-onboarding.service';
                 </mat-form-field>
 
                 <div class="affiliates-section">
-                  <mat-label class="affiliates-label">Invitar Colaboradores / Médicos Afiliados</mat-label>
-                  <div class="affiliate-input-row">
-                    <mat-form-field appearance="outline" class="flex-grow">
-                      <mat-label>Correo electrónico del colaborador</mat-label>
-                      <input
-                        matInput
-                        [value]="newAffiliateEmail()"
-                        (input)="onAffiliateInput($event)"
-                        (keydown.enter)="addAffiliate($event)"
-                        placeholder="colega@clinica.com"
-                      />
-                    </mat-form-field>
-                    <button
-                      mat-stroked-button
-                      type="button"
-                      class="add-affiliate-btn"
-                      (click)="addAffiliate()"
+                  <div class="affiliates-toggle-row">
+                    <mat-slide-toggle
+                      [checked]="enableAffiliates()"
+                      (change)="onToggleAffiliates($event.checked)"
+                      color="primary"
                     >
-                      <mat-icon>add</mat-icon>
-                      Agregar
-                    </button>
+                      <span class="affiliates-label">Invitar Colaboradores / Médicos Afiliados</span>
+                    </mat-slide-toggle>
                   </div>
 
-                  @if (affiliates().length > 0) {
-                    <mat-chip-set class="affiliates-chips">
-                      @for (email of affiliates(); track email) {
-                        <mat-chip-row (removed)="removeAffiliate(email)">
-                          {{ email }}
-                          <button matChipRemove aria-label="Remover colaborador">
-                            <mat-icon>cancel</mat-icon>
-                          </button>
-                        </mat-chip-row>
+                  @if (enableAffiliates()) {
+                    <div class="affiliates-expanded">
+                      <div class="affiliate-input-row">
+                        <mat-form-field appearance="outline" class="flex-grow">
+                          <mat-label>Correo electrónico del colaborador</mat-label>
+                          <input
+                            matInput
+                            [value]="newAffiliateEmail()"
+                            (input)="onAffiliateInput($event)"
+                            (keydown.enter)="addAffiliate($event)"
+                            placeholder="colega@clinica.com"
+                          />
+                        </mat-form-field>
+                        <button
+                          mat-stroked-button
+                          type="button"
+                          class="add-affiliate-btn"
+                          aria-label="Agregar colaborador"
+                          (click)="addAffiliate()"
+                        >
+                          <mat-icon>add</mat-icon>
+                        </button>
+                      </div>
+
+                      @if (affiliates().length > 0) {
+                        <mat-chip-set class="affiliates-chips">
+                          @for (email of affiliates(); track email) {
+                            <mat-chip-row (removed)="removeAffiliate(email)">
+                              {{ email }}
+                              <button matChipRemove aria-label="Remover colaborador">
+                                <mat-icon>cancel</mat-icon>
+                              </button>
+                            </mat-chip-row>
+                          }
+                        </mat-chip-set>
+                      } @else {
+                        <span class="affiliates-hint">
+                          Ingresa el correo y pulsa "+" para agregarlo a la lista de invitación.
+                        </span>
                       }
-                    </mat-chip-set>
-                  } @else {
-                    <span class="affiliates-hint">
-                      Puedes agregar colaboradores ahora o invitarlos más adelante.
-                    </span>
+                    </div>
                   }
                 </div>
               }
@@ -426,6 +443,10 @@ import { AuthOnboardingService } from '../../services/auth-onboarding.service';
         width: 100%;
       }
 
+      .has-hint {
+        margin-bottom: 10px;
+      }
+
       .row-2 {
         display: flex;
         gap: 16px;
@@ -473,19 +494,30 @@ import { AuthOnboardingService } from '../../services/auth-onboarding.service';
         display: flex;
         flex-direction: column;
         margin-bottom: 16px;
+        gap: 12px;
+      }
+
+      .affiliates-toggle-row {
+        display: flex;
+        align-items: center;
+        padding: 4px 0;
+      }
+
+      .affiliates-expanded {
+        display: flex;
+        flex-direction: column;
       }
 
       .affiliates-label {
         font-size: 13px;
         font-weight: 500;
         color: var(--sys-color-on-surface, #202124);
-        margin-bottom: 8px;
       }
 
       .affiliate-input-row {
         display: flex;
-        gap: 8px;
-        align-items: flex-start;
+        gap: 12px;
+        align-items: center;
       }
 
       .flex-grow {
@@ -493,8 +525,19 @@ import { AuthOnboardingService } from '../../services/auth-onboarding.service';
       }
 
       .add-affiliate-btn {
-        height: 56px;
-        border-radius: 8px;
+        width: 48px;
+        min-width: 48px;
+        height: 48px;
+        padding: 0;
+        border-radius: 50%;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        margin-bottom: 20px;
+
+        mat-icon {
+          margin: 0;
+        }
       }
 
       .affiliates-chips {
@@ -585,6 +628,8 @@ export class OnboardingFormComponent implements OnInit {
 
   readonly isInvited = computed(() => !!this.invitation()?.isInvited);
 
+  readonly avatarLoadError = signal<boolean>(false);
+  readonly enableAffiliates = signal<boolean>(false);
   readonly affiliates = signal<string[]>([]);
   readonly newAffiliateEmail = signal<string>('');
 
@@ -614,6 +659,14 @@ export class OnboardingFormComponent implements OnInit {
       this.form.patchValue({
         profesion: found.name,
       });
+    }
+  }
+
+  onToggleAffiliates(checked: boolean): void {
+    this.enableAffiliates.set(checked);
+    if (!checked) {
+      this.affiliates.set([]);
+      this.newAffiliateEmail.set('');
     }
   }
 
@@ -679,7 +732,9 @@ export class OnboardingFormComponent implements OnInit {
       actoAdministrativo: raw.actoAdministrativo?.trim() || undefined,
       nombre_consultorio: raw.nombre_consultorio?.trim() || undefined,
       correo_afiliados:
-        this.affiliates().length > 0 ? this.affiliates() : undefined,
+        this.enableAffiliates() && this.affiliates().length > 0
+          ? this.affiliates()
+          : undefined,
       rol: (raw.rol as UserRole) || undefined,
       horarioTrabajo: defaultSchedule,
     });

@@ -36,8 +36,11 @@ export class ProceduresDomainService {
     private readonly tokenEncryptionUtil: TokenEncryptionUtil
   ) {}
 
-  async getAll(includeInactive = false): Promise<IProcedure[]> {
-    return this.proceduresRepository.findAll(includeInactive);
+  async getAll(
+    includeInactive = false,
+    consultorioId?: string
+  ): Promise<IProcedure[]> {
+    return this.proceduresRepository.findAll(includeInactive, consultorioId);
   }
 
   async createProcedure(dto: CreateProcedureDto): Promise<IProcedure> {
@@ -74,6 +77,7 @@ export class ProceduresDomainService {
       laboratorios: dto.laboratorios || [],
       isActive: true,
       medicosRelacionados: [],
+      consultorioId: dto.consultorioId || 'consultorio-default',
     });
 
     return {
@@ -521,9 +525,15 @@ export class ProceduresDomainService {
         status: userDoc.status,
       };
 
+      const totalUsers =
+        await this.proceduresRepository.countUsersByConsultorio(
+          userDoc.consultorioId
+        );
+
       const workspace: IAuthWorkspace = {
         consultorioId: userDoc.consultorioId,
         nombre_consultorio: userDoc.nombre_consultorio,
+        hasAffiliates: totalUsers > 1,
       };
 
       return {
@@ -670,6 +680,7 @@ export class ProceduresDomainService {
                 actoAdministrativo: dto.actoAdministrativo?.trim(),
                 email,
                 horarioTrabajo: dto.horarioTrabajo,
+                consultorioId: finalConsultorioId,
                 isActive: true,
                 procedimientosRelacionados: [],
               },
@@ -704,9 +715,17 @@ export class ProceduresDomainService {
           status: userDoc.status,
         };
 
+        const hasAffiliates = isInvited
+          ? (await this.proceduresRepository.countUsersByConsultorio(
+              finalConsultorioId,
+              session
+            )) > 1
+          : Boolean(dto.correo_afiliados && dto.correo_afiliados.length > 0);
+
         createdWorkspace = {
           consultorioId: finalConsultorioId,
           nombre_consultorio: finalNombreConsultorio,
+          hasAffiliates,
         };
       });
     } finally {

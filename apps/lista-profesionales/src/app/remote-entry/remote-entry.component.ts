@@ -39,6 +39,10 @@ export class RemoteEntryComponent implements OnInit, OnDestroy {
 
   readonly tabs = computed<TabItem[]>(() => {
     const isEdit = this.profesionalesService.isEditMode();
+    const canAdd =
+      typeof this.profesionalesService.canAddProfessionals === 'function'
+        ? this.profesionalesService.canAddProfessionals()
+        : true;
     return [
       {
         id: PROFESIONALES_TABS.LIST,
@@ -50,6 +54,7 @@ export class RemoteEntryComponent implements OnInit, OnDestroy {
         id: PROFESIONALES_TABS.FORM,
         label: isEdit ? 'Editar Profesional' : 'Agregar Profesional',
         icon: isEdit ? 'edit_note' : 'person_add',
+        disabled: !isEdit && !canAdd,
         contentTemplate: this.formTabTpl(),
       },
     ];

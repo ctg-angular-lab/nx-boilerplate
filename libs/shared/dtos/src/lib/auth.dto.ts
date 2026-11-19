@@ -23,6 +23,10 @@ export class GoogleExchangeCodeDto {
   @IsString({ message: 'El código de autorización debe ser una cadena de texto' })
   @IsNotEmpty({ message: 'El código de autorización de Google es obligatorio' })
   code!: string;
+
+  @IsOptional()
+  @IsString({ message: 'El redirectUri debe ser una cadena de texto' })
+  redirectUri?: string;
 }
 
 export class CompleteRegistrationDto implements ICompleteRegistrationRequest {

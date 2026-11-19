@@ -17,6 +17,7 @@ import {
 } from '@nx-boilerplate/shared-dtos';
 import { ICitaMedica, IPatientHistory } from '@nx-boilerplate/api-interfaces';
 import { firstValueFrom, timeout } from 'rxjs';
+import { CurrentConsultorio } from '../decorators/current-consultorio.decorator';
 
 @Controller('patients')
 export class PatientsController {
@@ -25,10 +26,12 @@ export class PatientsController {
   ) {}
 
   @Get()
-  async getAllPatients(): Promise<IPatientHistory[]> {
+  async getAllPatients(
+    @CurrentConsultorio() consultorioId: string
+  ): Promise<IPatientHistory[]> {
     return firstValueFrom(
       this.patientsClient
-        .send<IPatientHistory[]>('patients.find-all', {})
+        .send<IPatientHistory[]>('patients.find-all', { consultorioId })
         .pipe(timeout(5000))
     );
   }
@@ -50,10 +53,14 @@ export class PatientsController {
   @HttpCode(HttpStatus.CREATED)
   async createPatient(
     @Body() createPatientDto: CreatePatientDto,
+    @CurrentConsultorio() consultorioId: string,
   ): Promise<IPatientHistory> {
     return firstValueFrom(
       this.patientsClient
-        .send<IPatientHistory>('patients.create', createPatientDto)
+        .send<IPatientHistory>('patients.create', {
+          ...createPatientDto,
+          consultorioId,
+        })
         .pipe(timeout(5000))
     );
   }

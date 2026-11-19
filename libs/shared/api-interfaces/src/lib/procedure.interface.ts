@@ -50,6 +50,7 @@ export type IUpdateProfessionalRequest = Partial<
 export interface IGetDoctorsQueryRequest {
   includeInactive?: boolean;
   categorySlug?: string;
+  consultorioId?: string;
 }
 
 export type IProfessionalSummary = Pick<

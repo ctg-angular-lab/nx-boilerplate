@@ -21,7 +21,10 @@ export class AuthController {
   async googleExchange(
     @Body() body: GoogleExchangeCodeDto
   ): Promise<IGooglePreFillResponse> {
-    return this.authGatewayService.exchangeGoogleCode(body.code);
+    return this.authGatewayService.exchangeGoogleCode(
+      body.code,
+      body.redirectUri
+    );
   }
 
   /**

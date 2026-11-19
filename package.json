@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "license": "MIT",
   "scripts": {
-    "serve:backend": "nx run-many -t serve -p api-gateway patients-service procedures-service scheduling-service"
+    "serve:backend": "nx run-many -t serve -p api-gateway patients-service procedures-service scheduling-service --parallel=4"
   },
   "private": true,
   "devDependencies": {
