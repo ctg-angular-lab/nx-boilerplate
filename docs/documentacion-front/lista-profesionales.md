@@ -19,6 +19,7 @@ El microfrontend **`lista-profesionales`** es el módulo administrativo encargad
 2. **Inspección Detallada en Panel Lateral (`AsideModalService`):** Permite abrir una vista lateral deslizante (`ProfesionalDetailComponent`) con la ficha completa del especialista, su jornada laboral, receso de almuerzo y los nombres legibles de sus procedimientos asignados.
 3. **Formulario Guiado de 4 Pasos (Modo Dual Alta y Edición):** Utiliza un stepper vertical lineal (`mat-stepper`) que valida identificación (con detección local y remota de cédula duplicada), datos personales, configuración de horario laboral (`scheduleRangeValidator`) y asignación de procedimientos con resumen previo al guardado.
 4. **Baja Lógica y Reactivación con Optimistic UI:** Permite desactivar o reactivar especialistas mediante modales de confirmación (`ConfirmationModalComponent`) actualizando la interfaz de inmediato y revirtiendo en caso de fallo de red.
+5. **Aislamiento por Consultorio y Restricción de Alta:** El listado muestra únicamente los profesionales del consultorio de la sesión activa (el API Gateway filtra por `X-Consultorio-Id`). Si el consultorio **no tiene correos afiliados** (consultorio unipersonal, `workspace.hasAffiliates === false`), la pestaña **"Agregar Profesional"** y el botón **"Agregar nuevo"** quedan **deshabilitados**; el médico solo gestiona su propio perfil y calendario.
 
 ---
 
@@ -64,6 +65,7 @@ graph TD
   * Renderiza `<lib-tabs-collection [preserveContent]="true">` alternando dinámicamente la etiqueta y el icono de la segunda pestaña según `profesionalesService.isEditMode()`:
     * Modo Alta: **`Agregar Profesional`** (`person_add`).
     * Modo Edición: **`Editar Profesional`** (`edit_note`).
+  * **Deshabilitación de la pestaña de alta:** la segunda pestaña recibe `disabled: !isEdit && !canAddProfessionals()`. Si el consultorio no tiene afiliados queda deshabilitada, pero se habilita temporalmente en modo edición (al pulsar **Editar** sobre el propio perfil).
 
 ### 3.2 `ProfesionalesListComponent` (Directorio y Acciones)
 * **Ubicación:** [`apps/lista-profesionales/src/app/components/profesionales-list/profesionales-list.component.ts`](file:///Users/usuario/Desktop/nx-boilerplate/apps/lista-profesionales/src/app/components/profesionales-list/profesionales-list.component.ts)
@@ -71,6 +73,7 @@ graph TD
   * **Filtro Reactivo (`viewFilter`):** Señal `'activos' | 'inactivos'` que alimenta la señal computada `displayedProfesionales`.
   * **Vista de Detalle Lateral (`onViewProfessional`):** Invoca `AsideModalService.open()` de `@nx-boilerplate/layouts` proyectando [`ProfesionalDetailComponent`](file:///Users/usuario/Desktop/nx-boilerplate/apps/lista-profesionales/src/app/components/profesional-detail/profesional-detail.component.ts) (`width: '480px'`) y resolviendo los códigos `PROC-XXX` a sus nombres comerciales mediante `resolveProcedureNames()`. Además, expone visualmente el **Acto Administrativo** o resolución médica del profesional si fue registrado.
   * **Edición (`onEdit`):** Carga el profesional en el SSOT (`goToEdit(prof)`) y conmuta automáticamente a la pestaña del formulario.
+  * **Botón "Agregar nuevo":** Se deshabilita (`[disabled]="!canAddProfessionals()"`) cuando el consultorio no tiene afiliados.
   * **Desactivación y Reactivación (`onDelete` / `onReactivate`):** Abre `ConfirmationModalComponent` y ejecuta la mutación con Optimistic UI.
 
 ### 3.3 `ProfesionalesFormComponent` (Stepper Smart de 4 Pasos)
@@ -100,8 +103,9 @@ graph TD
   * `activeTab`: Pestaña activa (`PROFESIONALES_TABS.LIST` o `PROFESIONALES_TABS.FORM`).
   * `editingProfessional` e `isEditMode`: Controlan si el formulario opera en modo creación (`POST /api/doctors`) o edición (`PATCH /api/doctors/:cedula`), propagando `specialtyCategory` y `actoAdministrativo`.
   * `isLoading`, `error` (estado de la tabla) separados de `isSaving`, `saveError` (estado del formulario).
+  * `canAddProfessionals` (computed): `false` cuando hay sesión y el consultorio no tiene afiliados. Usa `SessionStateService.currentWorkspace().hasAffiliates`; para sesiones antiguas sin ese indicador, aplica un respaldo: lista con un único profesional que coincide con el correo del usuario. `goToCreate()` y `setActiveTab(FORM)` ignoran el alta cuando es `false` (salvo modo edición).
 * **Operaciones HTTP Conectadas al API Gateway ([`03-procedures-doctors-service.md`](../documentacion-back/03-procedures-doctors-service.md)):**
-  * `GET /api/doctors?includeInactive=true`
+  * `GET /api/doctors?includeInactive=true` (filtrado por `X-Consultorio-Id`)
   * `GET /api/categories` (`loadCategories`)
   * `GET /api/procedures`
   * `POST /api/doctors` (`createProfesional` con `specialtyCategory` y `actoAdministrativo`)

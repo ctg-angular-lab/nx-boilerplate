@@ -72,7 +72,7 @@ graph TD
 ### 3.1 Colección `patients` ([`patient.schema.ts`](file:///Users/usuario/Desktop/nx-boilerplate/libs/backend/patients-domain/src/lib/schemas/patient.schema.ts))
 Almacena la ficha única del paciente.
 
-* **Índice Único:** `cedula` (`{ unique: true, index: true }`).
+* **Aislamiento Multi-Consultorio:** Incluye `consultorioId` (`required`, `index`, `default: 'consultorio-default'`). El índice único global por `cedula` fue reemplazado por el **índice compuesto único `{ consultorioId: 1, cedula: 1 }`**, permitiendo que dos consultorios atiendan al mismo paciente. `GET /api/patients` y `POST /api/patients` filtran/asignan el `consultorioId` de la sesión (ver [`04-auth-sesion-multi-tenant.md`](./04-auth-sesion-multi-tenant.md)).
 * **Sub-esquemas (`_id: false`):**
   * `CompanionSchema` (`acompanante`): `{ nombre: string | null, telefono: string | null }`
   * `ResponsibleSchema` (`persona_responsable`): `{ nombre: string | null, telefono: string | null, parentesco: string | null }`
@@ -84,6 +84,7 @@ Almacena la ficha única del paciente.
 Almacena cada atención médica o borrador clínico del paciente.
 
 * **Índices Configurados:**
+  0. `consultorioId`: `{ required: true, index: true, default: 'consultorio-default' }` con los índices compuestos `{ consultorioId: 1, cedula_paciente: 1 }` y `{ consultorioId: 1, appointmentId: 1 }` para aislar el historial por consultorio.
   1. `cedula_paciente`: `{ index: true }` para ordenar y recuperar rápidamente el historial cronológico de un paciente.
   2. `appointmentId`: `{ type: String, default: null, unique: true, sparse: true }`.
      > **Por qué un índice `unique` + `sparse`:** Garantiza **idempotencia a nivel de motor de base de datos**. Si el evento `appointment.confirmed` se entrega más de una vez para la cita `APT-123`, MongoDB impide crear un segundo borrador duplicado. A la vez, al ser `sparse`, permite múltiples historias clínicas creadas manualmente con `appointmentId: null`.

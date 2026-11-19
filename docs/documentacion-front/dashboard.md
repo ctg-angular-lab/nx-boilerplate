@@ -107,6 +107,7 @@ graph TD
 ## 5. Servicio de Estado SSOT (`DashboardStateService`)
 
 * **Ubicación:** [`apps/dashboard/src/app/services/dashboard-state.service.ts`](file:///Users/usuario/Desktop/nx-boilerplate/apps/dashboard/src/app/services/dashboard-state.service.ts)
+* **Datos reales por consultorio (sin mocks):** `loadDoctors()` consume `GET /api/doctors`, que el API Gateway filtra por el `X-Consultorio-Id` de la sesión; el tablero muestra solo los profesionales de ese consultorio. Se **eliminaron los datos simulados** (médicos y citas de ejemplo): si el backend falla o no hay datos, `catchError` retorna arreglos vacíos (`of([])`) en lugar de poblar el tablero con información ficticia.
 * **Señales Reactivas Principales:**
   * `selectedDate`: Fecha actualmente seleccionada en el tablero.
   * `primaryDoctorCedula`: Cédula del especialista seleccionado como principal.
