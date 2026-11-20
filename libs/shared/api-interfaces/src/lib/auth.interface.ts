@@ -49,7 +49,28 @@ export interface IGoogleInvitationContext {
   invitedByEmail?: string;
 }
 
+/** Scope mínimo y suficiente para leer/crear/modificar eventos de calendario */
+export const GOOGLE_CALENDAR_EVENTS_SCOPE =
+  'https://www.googleapis.com/auth/calendar.events';
+
+export interface IGoogleTokenRevokedEvent {
+  email: string;
+  reason?: string;
+}
+
+export interface IReauthorizeCalendarRequest {
+  code: string;
+  redirectUri?: string;
+}
+
+export interface IReauthorizeCalendarResponse {
+  isCalendarLinked: boolean;
+  user: IAuthUser;
+}
+
 export interface IGooglePreFillResponse {
+  /** true cuando el usuario es nuevo y Google no entregó refresh_token: el front debe pedir consentimiento de Calendar */
+  needsCalendarConsent?: boolean;
   isRegistered: boolean;
   /** Presente cuando isRegistered === true (usuario existente con sesión directa) */
   session?: IAuthSessionResponse;

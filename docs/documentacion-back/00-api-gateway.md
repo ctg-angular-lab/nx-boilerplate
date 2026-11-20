@@ -15,7 +15,7 @@ La arquitectura backend del monorepo está dividida por responsabilidades bajo *
 
 | Documento | Microservicio Ejecutable | Librería de Dominio | Cola RabbitMQ | Responsabilidad de Negocio |
 |---|---|---|---|---|
-| **[`00-api-gateway.md`](./00-api-gateway.md)** *(Actual)* | `services/api-gateway` | *N/A (Agnóstico al dominio)* | Productor AMQP | Puerta de enlace HTTP única, validación `ValidationPipe`, `TransformInterceptor`, `RpcExceptionFilter` y enrutamiento de los 26 endpoints (incluye `/api/auth`). |
+| **[`00-api-gateway.md`](./00-api-gateway.md)** *(Actual)* | `services/api-gateway` | *N/A (Agnóstico al dominio)* | Productor AMQP | Puerta de enlace HTTP única, validación `ValidationPipe`, `TransformInterceptor`, `RpcExceptionFilter` y enrutamiento de los 28 endpoints (incluye `/api/auth` con autorización incremental). |
 | **[`01-patients-clinical-service.md`](./01-patients-clinical-service.md)** | `services/patients-service` | `libs/backend/patients-domain` | `patients_queue` | Ficha demográfica de pacientes (20 campos), Historias Clínicas (Resolución 1995 de 1999), hidratación de antecedentes y borradores reactivos. |
 | **[`02-scheduling-service.md`](./02-scheduling-service.md)** | `services/scheduling-service` | `libs/backend/scheduling-domain` | `scheduling_queue` | Cálculo matemático de disponibilidad, sincronización con Google Calendar API, reserva de citas, lista de espera y CRM diario de confirmación. |
 | **[`03-procedures-doctors-service.md`](./03-procedures-doctors-service.md)** | `services/procedures-service` | `libs/backend/procedures-domain` | `procedures_queue` | Catálogo de procedimientos y laboratorios, directorio de profesionales médicos, horarios laborales, turnos extra/días libres e indicativos (`area_codes`). |
@@ -181,8 +181,10 @@ Configurada globalmente en [`services/api-gateway/src/main.ts`](file:///Users/us
 #### [`AuthController`](file:///Users/usuario/Desktop/nx-boilerplate/services/api-gateway/src/controllers/auth.controller.ts) (`/api/auth`)
 | Método | Ruta HTTP | DTO de Entrada | Patrón RabbitMQ | Timeout | Propósito |
 |---|---|---|---|---|---|
-| `POST` | `/api/auth/google/exchange` | `GoogleExchangeCodeDto` | `auth.google-exchange` | `10000ms` | Intercambia el `code` de Google (más `redirectUri`) por el perfil del usuario. Si está activo retorna la sesión (`accessToken` de 24 h); si es nuevo o invitado retorna `onboardingToken` (15 min), `prefill` e `invitation`. |
+| `POST` | `/api/auth/google/exchange` | `GoogleExchangeCodeDto` | `auth.google-exchange` | `10000ms` | Intercambia el `code` de Google (más `redirectUri`) por el perfil del usuario. Si está activo retorna la sesión (`accessToken` de 24 h); si es nuevo o invitado retorna `onboardingToken` (15 min), `prefill` e `invitation` (con flag `needsCalendarConsent` si no entregó refresh token). |
 | `POST` | `/api/auth/register` | `CompleteRegistrationDto` | `auth.complete-registration` | `12000ms` | Valida el `onboardingToken` y registra consultorio y profesional en una transacción ACID de MongoDB (`201`). Responde `409` si un `correo_afiliados` ya pertenece a otro consultorio activo. |
+| `POST` | `/api/auth/google/reauthorize-calendar` | `ReauthorizeCalendarDto` | `auth.update-calendar-token` | `10000ms` | Autorización incremental de Google Calendar (`calendar.events`): valida el JWT del médico autenticado, intercambia el `code` con Google asegurando que el email coincida con la sesión y persiste el refresh token cifrado con AES-256-GCM (`isCalendarLinked: true`). |
+| `GET` | `/api/auth/session` | Header `Authorization: Bearer <token>` | `auth.get-session` | `10000ms` | Refresco ligero del estado de sesión (usuario, consultorio y `isCalendarLinked`) sin exigir re-autenticación completa. |
 
 > **Contexto de Consultorio:** `DoctorsController`, `ProceduresController` y `PatientsController` reciben el `consultorioId` mediante `@CurrentConsultorio()` (JWT → header `X-Consultorio-Id` → `'consultorio-default'`) y lo propagan en el payload RabbitMQ.
 

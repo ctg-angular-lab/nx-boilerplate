@@ -132,4 +132,60 @@ describe('AuthGatewayService', () => {
       expect(result.workspace.consultorioId).toBe('consultorio-003');
     });
   });
+
+  describe('reauthorizeCalendar', () => {
+    it('debe enviar auth.update-calendar-token a procedures_queue con el email del JWT verificado', async () => {
+      const token = jwtService.sign(
+        { email: 'doctor@clinica.com', consultorioId: 'consultorio-001' },
+        { expiresInSeconds: 3600 }
+      );
+      mockProceduresClient.send.mockReturnValue(
+        of({
+          isCalendarLinked: true,
+          user: { email: 'doctor@clinica.com', isCalendarLinked: true },
+        })
+      );
+
+      const result = await service.reauthorizeCalendar(
+        `Bearer ${token}`,
+        'mock-code',
+        'http://localhost:4200/login'
+      );
+
+      expect(result.isCalendarLinked).toBe(true);
+      expect(mockProceduresClient.send).toHaveBeenCalledWith(
+        'auth.update-calendar-token',
+        expect.objectContaining({ email: 'doctor@clinica.com' })
+      );
+    });
+
+    it('debe lanzar UnauthorizedException si no se provee token o es inválido', async () => {
+      await expect(
+        service.reauthorizeCalendar(undefined, 'mock-code')
+      ).rejects.toThrow();
+    });
+  });
+
+  describe('getSession', () => {
+    it('debe solicitar auth.get-session con el email del JWT verificado', async () => {
+      const token = jwtService.sign(
+        { email: 'doctor@clinica.com', consultorioId: 'consultorio-001' },
+        { expiresInSeconds: 3600 }
+      );
+      mockProceduresClient.send.mockReturnValue(
+        of({
+          user: { email: 'doctor@clinica.com', isCalendarLinked: false },
+          workspace: { consultorioId: 'consultorio-001' },
+        })
+      );
+
+      const result = await service.getSession(`Bearer ${token}`);
+
+      expect(result.user.email).toBe('doctor@clinica.com');
+      expect(mockProceduresClient.send).toHaveBeenCalledWith(
+        'auth.get-session',
+        { email: 'doctor@clinica.com' }
+      );
+    });
+  });
 });

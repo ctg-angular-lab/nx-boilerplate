@@ -85,6 +85,7 @@ describe('ProceduresDomainService', () => {
             upsertUserByEmail: vi.fn().mockImplementation((email, user) => Promise.resolve({ ...user, email })),
             getNextConsultorioId: vi.fn().mockResolvedValue('consultorio-001'),
             preCreateAffiliates: vi.fn().mockResolvedValue(undefined),
+            markCalendarUnlinked: vi.fn().mockResolvedValue(true),
           },
         },
         TokenEncryptionUtil,
@@ -724,6 +725,86 @@ describe('ProceduresDomainService', () => {
         ],
         expect.anything()
       );
+    });
+  });
+
+  describe('markCalendarAsUnlinked', () => {
+    it('debe marcar el calendario como desvinculado mediante el repositorio', async () => {
+      const result = await service.markCalendarAsUnlinked('doctor@clinica.com');
+      expect(result.updated).toBe(true);
+      expect(repository.markCalendarUnlinked).toHaveBeenCalledWith('doctor@clinica.com');
+    });
+  });
+
+  describe('updateCalendarToken', () => {
+    it('debe actualizar el token cifrado y marcar isCalendarLinked: true para usuario activo', async () => {
+      vi.spyOn(repository, 'findUserByEmail').mockResolvedValue({
+        email: 'doc@clinica.com',
+        status: 'ACTIVE',
+        nombre_completo: 'Dr. Test',
+        consultorioId: 'consultorio-001',
+        nombre_consultorio: 'Consultorio A',
+        rol: 'Super_Admin',
+      } as never);
+      vi.spyOn(repository, 'updateUserByEmail').mockResolvedValue({
+        email: 'doc@clinica.com',
+        status: 'ACTIVE',
+        nombre_completo: 'Dr. Test',
+        consultorioId: 'consultorio-001',
+        nombre_consultorio: 'Consultorio A',
+        rol: 'Super_Admin',
+        isCalendarLinked: true,
+      } as never);
+
+      const result = await service.updateCalendarToken({
+        email: 'doc@clinica.com',
+        refreshToken: 'rt-new-secret',
+      });
+
+      expect(result.isCalendarLinked).toBe(true);
+      expect(result.user.email).toBe('doc@clinica.com');
+      expect(repository.updateUserByEmail).toHaveBeenCalledWith(
+        'doc@clinica.com',
+        expect.objectContaining({ isCalendarLinked: true })
+      );
+    });
+
+    it('debe lanzar RpcException si el usuario no existe o no está activo', async () => {
+      vi.spyOn(repository, 'findUserByEmail').mockResolvedValue(null);
+
+      await expect(
+        service.updateCalendarToken({
+          email: 'inexistente@clinica.com',
+          refreshToken: 'rt',
+        })
+      ).rejects.toThrow(RpcException);
+    });
+  });
+
+  describe('getSession', () => {
+    it('debe retornar datos vigentes de usuario y workspace', async () => {
+      vi.spyOn(repository, 'findUserByEmail').mockResolvedValue({
+        email: 'doc@clinica.com',
+        status: 'ACTIVE',
+        nombre_completo: 'Dr. Test',
+        consultorioId: 'consultorio-001',
+        nombre_consultorio: 'Consultorio A',
+        rol: 'Super_Admin',
+        isCalendarLinked: false,
+      } as never);
+      vi.spyOn(repository, 'countUsersByConsultorio').mockResolvedValue(2);
+
+      const result = await service.getSession('doc@clinica.com');
+
+      expect(result.user.email).toBe('doc@clinica.com');
+      expect(result.user.isCalendarLinked).toBe(false);
+      expect(result.workspace.hasAffiliates).toBe(true);
+    });
+
+    it('debe lanzar RpcException si el usuario no está activo', async () => {
+      vi.spyOn(repository, 'findUserByEmail').mockResolvedValue(null);
+
+      await expect(service.getSession('nadie@clinica.com')).rejects.toThrow(RpcException);
     });
   });
 });

@@ -66,13 +66,13 @@ describe('ProceduresMessageController', () => {
   it('debe atender procedures.get-all delegando al servicio sin payload', async () => {
     const result = await controller.getAll();
     expect(result).toEqual(mockProcedures);
-    expect(service.getAll).toHaveBeenCalledWith(false);
+    expect(service.getAll).toHaveBeenCalledWith(false, undefined);
   });
 
   it('debe atender procedures.get-all delegando al servicio con includeInactive: true', async () => {
     const result = await controller.getAll({ includeInactive: true });
     expect(result).toEqual(mockProcedures);
-    expect(service.getAll).toHaveBeenCalledWith(true);
+    expect(service.getAll).toHaveBeenCalledWith(true, undefined);
   });
 
   it('debe atender procedures.find-by-id con el payload recibido', async () => {

@@ -11,7 +11,12 @@ import {
   IGooglePreFillResponse,
   IMedicalCategory,
 } from '@nx-boilerplate/api-interfaces';
-import { API_BASE_URL, SessionStateService } from '@nx-boilerplate/data-access';
+import {
+  API_BASE_URL,
+  CalendarLinkService,
+  GoogleOAuthService,
+  SessionStateService,
+} from '@nx-boilerplate/data-access';
 
 export type AuthFlowStage =
   | 'WELCOME'
@@ -27,6 +32,8 @@ export class AuthOnboardingService {
   private readonly baseUrl = inject(API_BASE_URL);
   private readonly sessionState = inject(SessionStateService);
   private readonly router = inject(Router);
+  private readonly oauth = inject(GoogleOAuthService);
+  private readonly calendarLink = inject(CalendarLinkService);
 
   private resolveUrl(path: string): string {
     const cleanBase = this.baseUrl.replace(/\/+$/, '');
@@ -57,62 +64,29 @@ export class AuthOnboardingService {
   readonly isLoadingCatalogs = signal<boolean>(false);
 
   /**
-   * Inicia el flujo de OAuth 2.0 con Google protegiendo contra CSRF
+   * Login recurrente silencioso: scopes básicos + select_account (sin pantalla de permisos)
    */
   initiateGoogleLogin(): void {
     this.errorMessage.set(null);
-    const state = crypto.randomUUID();
-    sessionStorage.setItem('oauth_state', state);
-
-    const clientId =
-      (window as unknown as { GOOGLE_CLIENT_ID?: string })['GOOGLE_CLIENT_ID'] ||
-      '';
-    const redirectUri = encodeURIComponent(window.location.origin + '/login');
-    const scope = encodeURIComponent(
-      'openid email profile https://www.googleapis.com/auth/calendar'
-    );
-
-    if (clientId) {
-      const googleAuthUrl = `https://accounts.google.com/o/oauth2/v2/auth?response_type=code&client_id=${clientId}&redirect_uri=${redirectUri}&scope=${scope}&access_type=offline&prompt=consent&state=${state}`;
-      this.navigateToExternalUrl(googleAuthUrl);
-    } else {
-      // Modo desarrollo / prueba local cuando no hay Google Client ID configurado en el navegador
-      // Simulamos la redirección hacia el callback con un código demo codificado
-      const mockPayload = {
-        email: 'doctor.demo@consultorio.com',
-        given_name: 'Dr. Alejandro',
-        family_name: 'Botero',
-        picture: 'https://images.unsplash.com/photo-1622253692010-333f2da6031d?w=150',
-      };
-      const mockCode = btoa(JSON.stringify(mockPayload));
-      this.navigateToExternalUrl(
-        `${window.location.origin}/login?code=${mockCode}&state=${state}`
-      );
-    }
-  }
-
-  /**
-   * Redirección externa abstraída para facilitar testing
-   */
-  navigateToExternalUrl(url: string): void {
-    if (typeof window !== 'undefined') {
-      window.location.href = url;
-    }
+    this.oauth.start('login');
   }
 
   /**
    * Procesa el callback recibido de Google OAuth validando el state CSRF
    */
   exchangeGoogleCode(code: string, returnedState: string | null): void {
-    const storedState = sessionStorage.getItem('oauth_state');
-    sessionStorage.removeItem('oauth_state');
-
-    // 1. Verificación CSRF State
-    if (!returnedState || returnedState !== storedState) {
+    // 1. Verificación CSRF State (un solo uso) y recuperación del propósito legítimo
+    const validated = this.oauth.consumeState(returnedState);
+    if (!validated) {
       this.errorMessage.set(
         'Error de seguridad: el token CSRF (state) no coincide o la sesión ha expirado. Por favor, intenta ingresar nuevamente.'
       );
       this.flowStage.set('WELCOME');
+      return;
+    }
+
+    if (validated.purpose === 'reauthorize') {
+      this.completeCalendarReauthorization(code, validated.returnUrl);
       return;
     }
 
@@ -124,10 +98,7 @@ export class AuthOnboardingService {
     this.http
       .post<IGooglePreFillResponse | IApiResponse<IGooglePreFillResponse>>(
         this.resolveUrl('/api/auth/google/exchange'),
-        {
-          code,
-          redirectUri,
-        }
+        { code, redirectUri }
       )
       .subscribe({
         next: (rawResponse) => {
@@ -136,6 +107,12 @@ export class AuthOnboardingService {
             // Usuario ya registrado con sesión activa directa
             this.sessionState.setSession(response.session);
             this.router.navigate(['/dashboard']);
+          } else if (
+            response.needsCalendarConsent &&
+            validated.purpose === 'login'
+          ) {
+            // Usuario nuevo sin refresh token: pedir consentimiento de Calendar antes del onboarding
+            this.oauth.start('onboarding');
           } else {
             // Usuario nuevo o invitado que debe completar onboarding
             this.onboardingToken.set(response.onboardingToken || null);
@@ -153,6 +130,36 @@ export class AuthOnboardingService {
           );
         },
       });
+  }
+
+  /**
+   * Autorización incremental: envía el code al endpoint de re-vinculación con la sesión activa
+   */
+  private completeCalendarReauthorization(
+    code: string,
+    returnUrl?: string
+  ): void {
+    this.flowStage.set('EXCHANGING_CODE');
+    this.errorMessage.set(null);
+
+    this.calendarLink.reauthorize(code).subscribe({
+      next: () => {
+        this.router.navigateByUrl(returnUrl || '/dashboard');
+      },
+      error: (err) => {
+        const scopeDenied =
+          err.error?.code === 'CALENDAR_SCOPE_NOT_GRANTED' ||
+          err.error?.message?.code === 'CALENDAR_SCOPE_NOT_GRANTED';
+        this.errorMessage.set(
+          scopeDenied
+            ? 'Debes aceptar el permiso de Google Calendar para sincronizar tus citas.'
+            : 'No fue posible vincular tu calendario. Intenta nuevamente desde el panel.'
+        );
+        // La sesión sigue activa: volver al panel con el aviso persistente
+        this.flowStage.set('WELCOME');
+        this.router.navigateByUrl(returnUrl || '/dashboard');
+      },
+    });
   }
 
   /**

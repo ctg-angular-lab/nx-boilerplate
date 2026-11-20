@@ -8,6 +8,11 @@ export default defineConfig(() => ({
   root: __dirname,
   cacheDir: '../node_modules/.vite/app-shell',
   plugins: [angular(), nxViteTsPaths(), nxCopyAssetsPlugin(['*.md'])],
+  server: {
+    fs: {
+      allow: ['..'],
+    },
+  },
   // Uncomment this if you are using workers.
   // worker: {
   //   plugins: () => [ nxViteTsPaths() ],

@@ -1,6 +1,8 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { provideRouter, Router } from '@angular/router';
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { SessionStateService } from '@nx-boilerplate/data-access';
 import { App } from './app';
 
@@ -18,6 +20,8 @@ describe('App (Host Component)', () => {
       providers: [
         provideNoopAnimations(),
         provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
         SessionStateService,
       ],
     }).compileComponents();
@@ -93,5 +97,29 @@ describe('App (Host Component)', () => {
     expect(component.isAuthenticated()).toBe(false);
     expect(sessionState.currentUser()).toBeNull();
     expect(navigateSpy).toHaveBeenCalledWith(['/login']);
+  });
+
+  it('debe detectar needsCalendarRelink cuando el calendario está desvinculado para un médico', () => {
+    sessionState.setSession({
+      accessToken: 'token-abc',
+      user: {
+        email: 'doctor@clinica.com',
+        nombre_completo: 'Dr. Alejandro Botero',
+        nombres: 'Alejandro',
+        apellidos: 'Botero',
+        consultorioId: 'consultorio-001',
+        nombre_consultorio: 'Clínica Botero',
+        rol: 'Super_Admin',
+        customPermissions: [],
+        isCalendarLinked: false,
+        status: 'ACTIVE',
+      },
+      workspace: {
+        consultorioId: 'consultorio-001',
+        nombre_consultorio: 'Clínica Botero',
+      },
+    });
+
+    expect(component.needsCalendarRelink()).toBe(true);
   });
 });

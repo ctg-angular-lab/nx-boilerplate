@@ -1,4 +1,6 @@
 import {
+  BadRequestException,
+  ForbiddenException,
   Inject,
   Injectable,
   InternalServerErrorException,
@@ -12,6 +14,8 @@ import {
   IAuthSessionResponse,
   IAuthUser,
   IAuthWorkspace,
+  GOOGLE_CALENDAR_EVENTS_SCOPE,
+  IReauthorizeCalendarResponse,
   IGooglePreFillProfile,
   IGoogleInvitationContext,
   IGooglePreFillResponse,
@@ -30,23 +34,123 @@ interface OnboardingTokenPayload {
 @Injectable()
 export class AuthGatewayService {
   private readonly logger = new Logger(AuthGatewayService.name);
-  private readonly oauth2Client: InstanceType<typeof google.auth.OAuth2>;
 
   constructor(
     @Inject('PROCEDURES_SERVICE')
     private readonly proceduresClient: ClientProxy,
     private readonly jwtService: JwtService
   ) {
-    const clientId = process.env['GOOGLE_CLIENT_ID'] || '';
-    const clientSecret = process.env['GOOGLE_CLIENT_SECRET'] || '';
-    const redirectUri =
-      process.env['GOOGLE_REDIRECT_URI'] ||
-      'http://localhost:4202/oauth2callback';
+  }
 
-    this.oauth2Client = new google.auth.OAuth2(
-      clientId,
-      clientSecret,
-      redirectUri
+  /** Cliente OAuth2 nuevo por petición: evita compartir credenciales entre usuarios concurrentes */
+  private createOAuthClient(): InstanceType<typeof google.auth.OAuth2> {
+    return new google.auth.OAuth2(
+      process.env['GOOGLE_CLIENT_ID'] || '',
+      process.env['GOOGLE_CLIENT_SECRET'] || '',
+      process.env['GOOGLE_REDIRECT_URI'] || 'http://localhost:4202/oauth2callback'
+    );
+  }
+
+  /**
+   * Re-vincula Google Calendar (autorización incremental).
+   * La identidad sale SIEMPRE del JWT verificado, nunca del body.
+   */
+  async reauthorizeCalendar(
+    authorizationHeader: string | undefined,
+    code: string,
+    redirectUri?: string
+  ): Promise<IReauthorizeCalendarResponse> {
+    const bearer = authorizationHeader?.startsWith('Bearer ')
+      ? authorizationHeader.substring(7).trim()
+      : '';
+    const session = this.jwtService.verify<{ email?: string }>(bearer);
+    const sessionEmail = session.email?.trim().toLowerCase();
+    if (!sessionEmail) {
+      throw new UnauthorizedException('Token de sesión inválido');
+    }
+
+    let refreshToken: string | undefined;
+
+    if (process.env['GOOGLE_CLIENT_ID'] && process.env['GOOGLE_CLIENT_SECRET']) {
+      try {
+        const client = this.createOAuthClient();
+        const { tokens } = await client.getToken({
+          code,
+          redirect_uri:
+            redirectUri ||
+            process.env['GOOGLE_REDIRECT_URI'] ||
+            'http://localhost:4200/login',
+        });
+        client.setCredentials(tokens);
+
+        const userInfo = await google
+          .oauth2({ auth: client, version: 'v2' })
+          .userinfo.get();
+        const googleEmail = userInfo.data.email?.trim().toLowerCase();
+
+        if (googleEmail !== sessionEmail) {
+          throw new ForbiddenException(
+            'La cuenta de Google autorizada no coincide con la sesión activa'
+          );
+        }
+        if (!tokens.scope?.split(' ').includes(GOOGLE_CALENDAR_EVENTS_SCOPE)) {
+          throw new BadRequestException({
+            code: 'CALENDAR_SCOPE_NOT_GRANTED',
+            message: 'Debes aceptar el permiso de Google Calendar para continuar',
+          });
+        }
+        if (!tokens.refresh_token) {
+          throw new BadRequestException(
+            'Google no entregó un refresh token. Reintenta la vinculación aceptando el consentimiento'
+          );
+        }
+        refreshToken = tokens.refresh_token;
+      } catch (error: unknown) {
+        if (
+          error instanceof ForbiddenException ||
+          error instanceof BadRequestException
+        ) {
+          throw error;
+        }
+        this.logger.error(
+          `Error en reautorización de calendario: ${(error as Error).message}`
+        );
+        throw new UnauthorizedException(
+          'No fue posible validar el código con Google'
+        );
+      }
+    } else {
+      this.logger.warn('Sin credenciales de Google: reautorización simulada (desarrollo).');
+      refreshToken = 'mock-dev-refresh-token';
+    }
+
+    return firstValueFrom(
+      this.proceduresClient
+        .send<IReauthorizeCalendarResponse>('auth.update-calendar-token', {
+          email: sessionEmail,
+          refreshToken,
+        })
+        .pipe(timeout(10000))
+    );
+  }
+
+  /** Estado vigente de la sesión (refresca isCalendarLinked sin nuevo login) */
+  async getSession(
+    authorizationHeader: string | undefined
+  ): Promise<{ user: IAuthUser; workspace: IAuthWorkspace }> {
+    const bearer = authorizationHeader?.startsWith('Bearer ')
+      ? authorizationHeader.substring(7).trim()
+      : '';
+    const session = this.jwtService.verify<{ email?: string }>(bearer);
+    if (!session.email) {
+      throw new UnauthorizedException('Token de sesión inválido');
+    }
+    return firstValueFrom(
+      this.proceduresClient
+        .send<{ user: IAuthUser; workspace: IAuthWorkspace }>('auth.get-session', {
+          email: session.email,
+        })
+        .pipe(timeout(10000))
     );
   }
 
@@ -74,14 +178,15 @@ export class AuthGatewayService {
           process.env['GOOGLE_REDIRECT_URI'] ||
           'http://localhost:4200/login';
 
-        const { tokens } = await this.oauth2Client.getToken({
+        const client = this.createOAuthClient();
+        const { tokens } = await client.getToken({
           code,
           redirect_uri: effectiveRedirectUri,
         });
-        this.oauth2Client.setCredentials(tokens);
+        client.setCredentials(tokens);
 
         const oauth2 = google.oauth2({
-          auth: this.oauth2Client,
+          auth: client,
           version: 'v2',
         });
         const userInfo = await oauth2.userinfo.get();
@@ -191,8 +296,10 @@ export class AuthGatewayService {
       { expiresInSeconds: 900 } // 15 minutos
     );
 
+    const resolvedRefreshToken = rmqResponse.refreshToken || refreshToken;
     return {
       isRegistered: false,
+      needsCalendarConsent: !resolvedRefreshToken,
       onboardingToken,
       prefill: rmqResponse.prefill,
       invitation: rmqResponse.invitation,

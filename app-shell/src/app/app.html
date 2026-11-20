@@ -58,6 +58,12 @@
       <!-- Agrupación Derecha: Perfil de Usuario o Botón Login -->
       <div class="toolbar-user-group">
         @if (isAuthenticated()) {
+          @if (needsCalendarRelink()) {
+            <button mat-stroked-button class="login-action-btn" (click)="relinkCalendar()">
+              <mat-icon>event_busy</mat-icon>
+              <span>Calendario desvinculado</span>
+            </button>
+          }
           <div class="user-info">
             <span class="workspace-badge">{{ currentWorkspace()?.consultorioId }}</span>
             <span class="user-name">{{ currentUser()?.nombre_completo || currentUser()?.email }}</span>

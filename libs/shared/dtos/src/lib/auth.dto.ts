@@ -13,6 +13,8 @@ import {
 import { Type } from 'class-transformer';
 import {
   ICompleteRegistrationRequest,
+  IGoogleTokenRevokedEvent,
+  IReauthorizeCalendarRequest,
   ISpecialtyCategoryRef,
   IWorkSchedule,
   UserRole,
@@ -20,6 +22,26 @@ import {
 import { SpecialtyCategoryRefDto, WorkScheduleDto } from './professional.dto';
 
 export class GoogleExchangeCodeDto {
+  @IsString({ message: 'El código de autorización debe ser una cadena de texto' })
+  @IsNotEmpty({ message: 'El código de autorización de Google es obligatorio' })
+  code!: string;
+
+  @IsOptional()
+  @IsString({ message: 'El redirectUri debe ser una cadena de texto' })
+  redirectUri?: string;
+}
+
+export class GoogleTokenRevokedEventDto implements IGoogleTokenRevokedEvent {
+  @IsEmail({}, { message: 'El email del evento de revocación no es válido' })
+  @IsNotEmpty({ message: 'El email es obligatorio' })
+  email!: string;
+
+  @IsOptional()
+  @IsString({ message: 'El motivo debe ser una cadena de texto' })
+  reason?: string;
+}
+
+export class ReauthorizeCalendarDto implements IReauthorizeCalendarRequest {
   @IsString({ message: 'El código de autorización debe ser una cadena de texto' })
   @IsNotEmpty({ message: 'El código de autorización de Google es obligatorio' })
   code!: string;

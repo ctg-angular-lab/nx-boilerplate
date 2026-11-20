@@ -109,7 +109,7 @@ export class BookingService {
         endTime: end,
         status: AppointmentStatus.TENTATIVE,
         colorId: '5',
-        googleCalendarEventId: googleEventId,
+        ...(googleEventId ? { googleCalendarEventId: googleEventId } : {}),
         notes: command.notes,
       });
 

@@ -101,4 +101,38 @@ describe('SessionStateService', () => {
     expect(service.isAuthenticated()).toBe(false);
     expect(localStorage.getItem(SESSION_STORAGE_KEY)).toBeNull();
   });
+
+  it('debe calcular needsCalendarRelink correctamente según rol y isCalendarLinked', () => {
+    const service = TestBed.inject(SessionStateService);
+
+    // Caso 1: Calendario vinculado -> false
+    service.setSession(mockSession);
+    expect(service.needsCalendarRelink()).toBe(false);
+
+    // Caso 2: Super_Admin con calendario desvinculado -> true
+    service.patchSession({ user: { isCalendarLinked: false } });
+    expect(service.needsCalendarRelink()).toBe(true);
+
+    // Caso 3: Medico_Afiliado con calendario desvinculado -> true
+    service.patchSession({ user: { rol: 'Medico_Afiliado', isCalendarLinked: false } });
+    expect(service.needsCalendarRelink()).toBe(true);
+
+    // Caso 4: Recepcionista con calendario desvinculado -> false (no maneja agenda médica personal)
+    service.patchSession({ user: { rol: 'Recepcionista', isCalendarLinked: false } });
+    expect(service.needsCalendarRelink()).toBe(false);
+  });
+
+  it('debe actualizar parcialmente con patchSession manteniendo el accessToken original', () => {
+    const service = TestBed.inject(SessionStateService);
+    service.setSession(mockSession);
+
+    service.patchSession({
+      user: { isCalendarLinked: false },
+      workspace: { hasAffiliates: true },
+    });
+
+    expect(service.accessToken()).toBe('jwt-token-123');
+    expect(service.currentUser()?.isCalendarLinked).toBe(false);
+    expect(service.currentWorkspace()?.hasAffiliates).toBe(true);
+  });
 });

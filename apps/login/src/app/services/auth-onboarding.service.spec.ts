@@ -4,16 +4,18 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Router } from '@angular/router';
 import { AuthOnboardingService } from './auth-onboarding.service';
-import { SessionStateService } from '@nx-boilerplate/data-access';
+import { GoogleOAuthService, SessionStateService } from '@nx-boilerplate/data-access';
 
 describe('AuthOnboardingService', () => {
   let service: AuthOnboardingService;
+  let oauthService: GoogleOAuthService;
   let httpTesting: HttpTestingController;
   let sessionState: SessionStateService;
   let router: Router;
 
   const mockRouter = {
     navigate: vi.fn(),
+    navigateByUrl: vi.fn(),
   };
 
   beforeEach(() => {
@@ -24,6 +26,7 @@ describe('AuthOnboardingService', () => {
       providers: [
         AuthOnboardingService,
         SessionStateService,
+        GoogleOAuthService,
         provideHttpClient(),
         provideHttpClientTesting(),
         {
@@ -34,6 +37,7 @@ describe('AuthOnboardingService', () => {
     });
 
     service = TestBed.inject(AuthOnboardingService);
+    oauthService = TestBed.inject(GoogleOAuthService);
     httpTesting = TestBed.inject(HttpTestingController);
     sessionState = TestBed.inject(SessionStateService);
     router = TestBed.inject(Router);
@@ -52,20 +56,25 @@ describe('AuthOnboardingService', () => {
 
   describe('initiateGoogleLogin', () => {
     it('debe generar y almacenar un state anti-CSRF en sessionStorage', () => {
-      vi.spyOn(service, 'navigateToExternalUrl').mockImplementation(() => {});
+      vi.spyOn(oauthService, 'navigate').mockImplementation(() => {});
 
       service.initiateGoogleLogin();
 
       const storedState = sessionStorage.getItem('oauth_state');
       expect(storedState).toBeTruthy();
-      expect(storedState?.length).toBeGreaterThan(10);
-      expect(service.navigateToExternalUrl).toHaveBeenCalled();
+      const parsed = JSON.parse(storedState!);
+      expect(parsed.nonce).toBeTruthy();
+      expect(parsed.purpose).toBe('login');
+      expect(oauthService.navigate).toHaveBeenCalled();
     });
   });
 
   describe('exchangeGoogleCode', () => {
     it('debe abortar con error si el state no coincide (Protección CSRF)', () => {
-      sessionStorage.setItem('oauth_state', 'state-seguro-123');
+      sessionStorage.setItem(
+        'oauth_state',
+        JSON.stringify({ nonce: 'state-seguro-123', purpose: 'login' })
+      );
 
       service.exchangeGoogleCode('code-google', 'state-atacante-hacker');
 
@@ -75,7 +84,10 @@ describe('AuthOnboardingService', () => {
     });
 
     it('debe iniciar sesión directa y navegar a /dashboard si el usuario ya está registrado', () => {
-      sessionStorage.setItem('oauth_state', 'state-valido-abc');
+      sessionStorage.setItem(
+        'oauth_state',
+        JSON.stringify({ nonce: 'state-valido-abc', purpose: 'login' })
+      );
 
       const mockSession = {
         accessToken: 'jwt-access-token',
@@ -105,7 +117,10 @@ describe('AuthOnboardingService', () => {
     });
 
     it('debe pasar a ONBOARDING_FORM si el usuario es nuevo', () => {
-      sessionStorage.setItem('oauth_state', 'state-nuevo-xyz');
+      sessionStorage.setItem(
+        'oauth_state',
+        JSON.stringify({ nonce: 'state-nuevo-xyz', purpose: 'login' })
+      );
 
       service.exchangeGoogleCode('code-google', 'state-nuevo-xyz');
 

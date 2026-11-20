@@ -28,6 +28,16 @@ export class SessionStateService {
   readonly userRole = computed<UserRole | null>(() => this.#session()?.user.rol ?? null);
   readonly isSuperAdmin = computed<boolean>(() => this.userRole() === 'Super_Admin');
 
+  /** true cuando un médico (Super_Admin o Medico_Afiliado) tiene el calendario desvinculado */
+  readonly needsCalendarRelink = computed<boolean>(() => {
+    const user = this.#session()?.user;
+    return (
+      !!user &&
+      user.isCalendarLinked === false &&
+      (user.rol === 'Super_Admin' || user.rol === 'Medico_Afiliado')
+    );
+  });
+
   setSession(data: IAuthSessionResponse): void {
     try {
       localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(data));
@@ -35,6 +45,22 @@ export class SessionStateService {
       // Ignorar si el almacenamiento local está restringido
     }
     this.#session.set(data);
+  }
+
+  /** Actualiza parcialmente usuario/workspace conservando el accessToken */
+  patchSession(patch: {
+    user?: Partial<IAuthUser>;
+    workspace?: Partial<IAuthWorkspace>;
+  }): void {
+    const current = this.#session();
+    if (!current) {
+      return;
+    }
+    this.setSession({
+      ...current,
+      user: { ...current.user, ...patch.user },
+      workspace: { ...current.workspace, ...patch.workspace },
+    });
   }
 
   clearSession(): void {

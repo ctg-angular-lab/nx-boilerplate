@@ -77,13 +77,17 @@ flowchart TD
 
 ---
 
-## 4. Servicio de Orquestación (`AuthOnboardingService`)
+### 4. Servicio de Orquestación (`AuthOnboardingService` y `GoogleOAuthService`)
 
-* **Ubicación:** [`apps/login/src/app/services/auth-onboarding.service.ts`](file:///Users/usuario/Desktop/nx-boilerplate/apps/login/src/app/services/auth-onboarding.service.ts) (`providedIn: 'root'`)
+* **Ubicación:** [`apps/login/src/app/services/auth-onboarding.service.ts`](file:///Users/usuario/Desktop/nx-boilerplate/apps/login/src/app/services/auth-onboarding.service.ts) y [`libs/shared/data-access/src/lib/services/google-oauth.service.ts`](file:///Users/usuario/Desktop/nx-boilerplate/libs/shared/data-access/src/lib/services/google-oauth.service.ts).
 * **Señales Expuestas:** `flowStage` (`'WELCOME' | 'EXCHANGING_CODE' | 'ONBOARDING_FORM' | 'SUBMITTING'`), `onboardingToken`, `prefill`, `invitation`, `categories`, `areaCodes`, `errorMessage`, `isLoadingCatalogs`.
-* **Métodos:**
-  * `initiateGoogleLogin()`: genera y almacena el `state`, y redirige a `https://accounts.google.com/o/oauth2/v2/auth` con `client_id` (`window.GOOGLE_CLIENT_ID`), `redirect_uri = origin + '/login'`, `scope = openid email profile https://www.googleapis.com/auth/calendar`, `access_type=offline` y `prompt=consent`. Sin `GOOGLE_CLIENT_ID` activa un **modo simulado** que redirige al callback con un `code` demo (Base64).
-  * `exchangeGoogleCode(code, returnedState)`: valida el `state` (y lo elimina de `sessionStorage`), llama `POST /api/auth/google/exchange { code, redirectUri }` y bifurca (sesión directa o formulario).
+* **Manejo de Propósitos OAuth (`OAuthPurpose`):**
+  * **`login` (Recurrente silencioso):** `prompt=select_account`, scopes básicos `openid email profile`. Ocurre en un segundo sin pantallas de consentimiento repetitivas.
+  * **`onboarding` (Usuario nuevo):** Si el exchange indica `needsCalendarConsent: true`, relanza OAuth con `prompt=consent` y `scope=calendar.events` para asegurar la entrega del `refresh_token` antes de mostrar el formulario.
+  * **`reauthorize` (Autorización incremental):** Disparado cuando el calendario del médico fue revocado; usa `prompt=consent`, `scope=calendar.events`, `include_granted_scopes=true` y `login_hint` fijado a la cuenta activa.
+* **Métodos principales:**
+  * `initiateGoogleLogin()`: inicia el flujo con `GoogleOAuthService.start('login')`.
+  * `exchangeGoogleCode(code, returnedState)`: valida el nonce de un solo uso en `sessionStorage` recuperando el propósito legítimo; despacha hacia inicio de sesión, onboarding o `completeCalendarReauthorization(code)`.
   * `loadCatalogs()`: carga `GET /api/categories` y `GET /api/area-codes`.
   * `completeRegistration(formData)`: llama `POST /api/auth/register` con el `onboardingToken`, guarda la sesión y navega a `/dashboard`. Ante un `409` (correo afiliado ya perteneciente a otro consultorio) conserva el formulario y muestra el mensaje en `errorMessage`.
 * **Comunicación HTTP:** Usa `HttpClient` con la URL base del token `API_BASE_URL` (`http://localhost:3000`) y **desempaqueta el campo `data`** del sobre `IApiResponse<T>` del Gateway (`unwrapData`).

@@ -136,8 +136,19 @@ Archivo: [`procedures-domain.service.ts`](file:///Users/usuario/Desktop/nx-boile
 ### 5.1 Endpoints HTTP ([`auth.controller.ts`](file:///Users/usuario/Desktop/nx-boilerplate/services/api-gateway/src/controllers/auth.controller.ts) — `/api/auth`)
 | Método | Ruta HTTP | DTO de Entrada | Patrón RabbitMQ | Timeout | Propósito |
 |---|---|---|---|---|---|
-| `POST` | `/api/auth/google/exchange` | `GoogleExchangeCodeDto` (`code`, `redirectUri?`) | `auth.google-exchange` | `10000ms` | Intercambia el `code` de Google por el perfil del usuario. Retorna `IGooglePreFillResponse` (`200`). |
+| `POST` | `/api/auth/google/exchange` | `GoogleExchangeCodeDto` (`code`, `redirectUri?`) | `auth.google-exchange` | `10000ms` | Intercambia el `code` de Google por el perfil del usuario. Retorna `IGooglePreFillResponse` (`200`). Incluye `needsCalendarConsent: true` si el usuario nuevo no concedió refresh token. |
 | `POST` | `/api/auth/register` | `CompleteRegistrationDto` | `auth.complete-registration` | `12000ms` | Valida el `onboardingToken` y completa el registro. Retorna `IAuthSessionResponse` (`201`). |
+| `POST` | `/api/auth/google/reauthorize-calendar` | `ReauthorizeCalendarDto` (`code`, `redirectUri?`) + `Authorization` | `auth.update-calendar-token` | `10000ms` | Autorización incremental de Google Calendar (`calendar.events`): valida el JWT de la sesión activa, intercambia el código asegurando coincidencia de email y guarda el refresh token cifrado (`isCalendarLinked: true`). |
+| `GET` | `/api/auth/session` | Header `Authorization: Bearer <token>` | `auth.get-session` | `10000ms` | Refresco ligero del estado de sesión (usuario, consultorio y `isCalendarLinked`) para sincronizar el cliente si el token fue revocado en background. |
+
+### 5.2 Autorización Incremental y Resiliencia ante Revocación de Tokens
+1. **Login Silencioso Recurrente:** El frontend inicia con `prompt=select_account` y scopes básicos (`openid email profile`). Google autentica en 1 segundo sin repetir pantallas de consentimiento de Calendar.
+2. **Detección de Token Revocado en `scheduling-service`:** Cuando `GoogleCalendarAdapter` intenta operar y recibe un error `invalid_grant` de Google:
+   * **Modo Degradado:** `createEvent` no arroja HTTP 500; retorna `null` y `BookingService` persiste la cita con `isCalendarSynced: false`.
+   * **Evento Asíncrono de Dominio:** Emite `google.token.revoked` hacia `procedures_queue` con deduplicación por médico.
+   * **Aislamiento:** `scheduling-service` no escribe directamente en `auth-users`.
+3. **Listener en `procedures-service`:** Escucha `@EventPattern('google.token.revoked')` y desmarca silenciosamente `isCalendarLinked: false` eliminando el token cifrado revocado.
+4. **Re-vinculación Incremental:** El médico recibe un aviso en el frontend y al aceptar se abre el flujo OAuth exclusivo con `prompt=consent`, `scope=calendar.events` e `include_granted_scopes=true`, consumiendo `POST /api/auth/google/reauthorize-calendar`.
 
 ### 5.2 Orquestación ([`auth-gateway.service.ts`](file:///Users/usuario/Desktop/nx-boilerplate/services/api-gateway/src/services/auth-gateway.service.ts))
 * Instancia `google.auth.OAuth2(GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REDIRECT_URI)` y ejecuta `getToken({ code, redirect_uri })`. El `redirectUri` enviado por el frontend tiene prioridad sobre la variable de entorno (evita `redirect_uri_mismatch` entre `:4200` y `:4202`).

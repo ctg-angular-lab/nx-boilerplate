@@ -118,6 +118,16 @@ export class ProceduresRepository {
       .exec();
   }
 
+  async markCalendarUnlinked(email: string): Promise<boolean> {
+    const result = await this.authUserModel
+      .updateOne(
+        { email: email.trim().toLowerCase() },
+        { $set: { isCalendarLinked: false }, $unset: { encryptedRefreshToken: 1 } }
+      )
+      .exec();
+    return result.matchedCount > 0;
+  }
+
   async upsertUserByEmail(
     email: string,
     user: Partial<AuthUser>,

@@ -14,6 +14,8 @@ describe('AuthController', () => {
   const mockAuthGatewayService = {
     exchangeGoogleCode: vi.fn(),
     register: vi.fn(),
+    reauthorizeCalendar: vi.fn(),
+    getSession: vi.fn(),
   };
 
   beforeEach(async () => {
@@ -78,5 +80,38 @@ describe('AuthController', () => {
 
     expect(result).toEqual(expectedResponse);
     expect(service.register).toHaveBeenCalledWith(dto);
+  });
+
+  it('debe delegar reauthorizeCalendar al servicio con authorization header y body', async () => {
+    const authHeader = 'Bearer token-jwt-123';
+    const body = { code: 'google-code-999', redirectUri: 'http://localhost:4200/login' };
+    const expectedResponse = {
+      isCalendarLinked: true,
+      user: { email: 'doc@clinica.com', isCalendarLinked: true } as never,
+    };
+    mockAuthGatewayService.reauthorizeCalendar.mockResolvedValue(expectedResponse);
+
+    const result = await controller.reauthorizeCalendar(authHeader, body);
+
+    expect(result).toEqual(expectedResponse);
+    expect(service.reauthorizeCalendar).toHaveBeenCalledWith(
+      authHeader,
+      'google-code-999',
+      'http://localhost:4200/login'
+    );
+  });
+
+  it('debe delegar getSession al servicio con authorization header', async () => {
+    const authHeader = 'Bearer token-jwt-123';
+    const expectedResponse = {
+      user: { email: 'doc@clinica.com' } as never,
+      workspace: { consultorioId: 'consultorio-001', nombre_consultorio: 'Sanitas' },
+    };
+    mockAuthGatewayService.getSession.mockResolvedValue(expectedResponse);
+
+    const result = await controller.getSession(authHeader);
+
+    expect(result).toEqual(expectedResponse);
+    expect(service.getSession).toHaveBeenCalledWith(authHeader);
   });
 });

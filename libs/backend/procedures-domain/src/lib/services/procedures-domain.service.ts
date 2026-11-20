@@ -467,6 +467,105 @@ export class ProceduresDomainService {
     return updated;
   }
 
+  /**
+   * Marca el calendario de un usuario como desvinculado (token revocado por Google).
+   * Idempotente: si el usuario no existe o ya estaba desvinculado no lanza error.
+   */
+  async markCalendarAsUnlinked(email: string): Promise<{ updated: boolean }> {
+    const updated = await this.proceduresRepository.markCalendarUnlinked(email);
+    return { updated };
+  }
+
+  /**
+   * Re-vincula el calendario: cifra (AES-256-GCM) y persiste el nuevo refresh token.
+   */
+  async updateCalendarToken(payload: {
+    email: string;
+    refreshToken: string;
+  }): Promise<{ isCalendarLinked: boolean; user: IAuthUser }> {
+    const email = payload.email.trim().toLowerCase();
+    const existing = await this.proceduresRepository.findUserByEmail(email);
+
+    if (!existing || existing.status !== 'ACTIVE') {
+      throw new RpcException({
+        status: 'error',
+        code: 404,
+        message: 'No existe un usuario activo para re-vincular el calendario',
+        timestamp: new Date().toISOString(),
+      });
+    }
+
+    const updated = await this.proceduresRepository.updateUserByEmail(email, {
+      encryptedRefreshToken: this.tokenEncryptionUtil.encrypt(
+        payload.refreshToken
+      ),
+      isCalendarLinked: true,
+    });
+    const doc = updated ?? existing;
+
+    return {
+      isCalendarLinked: true,
+      user: {
+        email: doc.email,
+        cedula: doc.cedula,
+        nombre_completo: doc.nombre_completo,
+        nombres: doc.nombres,
+        apellidos: doc.apellidos,
+        celular: doc.celular,
+        avatarUrl: doc.avatarUrl,
+        consultorioId: doc.consultorioId,
+        nombre_consultorio: doc.nombre_consultorio,
+        rol: doc.rol,
+        customPermissions: doc.customPermissions || [],
+        isCalendarLinked: true,
+        status: doc.status,
+      },
+    };
+  }
+
+  /**
+   * Devuelve el usuario y workspace vigentes (refresco ligero de sesión).
+   */
+  async getSession(email: string): Promise<{
+    user: IAuthUser;
+    workspace: IAuthWorkspace;
+  }> {
+    const doc = await this.proceduresRepository.findUserByEmail(email);
+    if (!doc || doc.status !== 'ACTIVE') {
+      throw new RpcException({
+        status: 'error',
+        code: 404,
+        message: 'Sesión no encontrada para el usuario',
+        timestamp: new Date().toISOString(),
+      });
+    }
+    const totalUsers = await this.proceduresRepository.countUsersByConsultorio(
+      doc.consultorioId
+    );
+    return {
+      user: {
+        email: doc.email,
+        cedula: doc.cedula,
+        nombre_completo: doc.nombre_completo,
+        nombres: doc.nombres,
+        apellidos: doc.apellidos,
+        celular: doc.celular,
+        avatarUrl: doc.avatarUrl,
+        consultorioId: doc.consultorioId,
+        nombre_consultorio: doc.nombre_consultorio,
+        rol: doc.rol,
+        customPermissions: doc.customPermissions || [],
+        isCalendarLinked: doc.isCalendarLinked,
+        status: doc.status,
+      },
+      workspace: {
+        consultorioId: doc.consultorioId,
+        nombre_consultorio: doc.nombre_consultorio,
+        hasAffiliates: totalUsers > 1,
+      },
+    };
+  }
+
   async googleExchange(payload: {
     email: string;
     given_name: string;
