@@ -1,4 +1,5 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal, DestroyRef } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Observable, catchError, finalize, forkJoin, map, of, tap, throwError } from 'rxjs';
 import {
   IActiveProfessional,
@@ -10,7 +11,7 @@ import {
   IUpdateClinicalRecordRequest,
   IUpdatePatientRequest,
 } from '@nx-boilerplate/api-interfaces';
-import { ApiClientService } from '@nx-boilerplate/data-access';
+import { ApiClientService, SessionStateService } from '@nx-boilerplate/data-access';
 import { calculateAgeFromBirthDate } from '@nx-boilerplate/utils';
 import {
   HISTORIAL_TABS,
@@ -25,6 +26,14 @@ import {
 })
 export class HistorialPacientesService {
   private readonly apiClient = inject(ApiClientService);
+  private readonly sessionState = inject(SessionStateService);
+  private readonly destroyRef = inject(DestroyRef);
+
+  constructor() {
+    this.sessionState.loggedOut$
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.resetState());
+  }
 
   // --- Estado de la lista y expediente ---
   readonly #patientsList = signal<IPatientHistory[]>([]);
@@ -385,5 +394,22 @@ export class HistorialPacientesService {
       (p) => p.idProcedimiento === procedureId
     );
     return found?.nombreProcedimiento || fallback || procedureId;
+  }
+
+  /**
+   * Restablece el estado completo del expediente clínico y pacientes ante el cierre de sesión.
+   */
+  public resetState(): void {
+    this.#patientsList.set([]);
+    this.#selectedPatient.set(null);
+    this.#clinicalRecords.set([]);
+    this.#doctors.set([]);
+    this.#procedures.set([]);
+    this.#activeTab.set(HISTORIAL_TABS.DIRECTORY);
+    this.#isLoading.set(false);
+    this.#isLoadingRecords.set(false);
+    this.#isSaving.set(false);
+    this.#error.set(null);
+    this.#saveError.set(null);
   }
 }

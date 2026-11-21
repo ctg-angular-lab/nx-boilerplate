@@ -7,6 +7,11 @@ export default defineConfig(() => ({
   root: __dirname,
   cacheDir: '../../node_modules/.vite/apps/historial-pacientes',
   plugins: [angular(), nxViteTsPaths()],
+  server: {
+    fs: {
+      allow: ['../..'],
+    },
+  },
   test: {
     name: 'historial-pacientes',
     watch: false,

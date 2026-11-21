@@ -5,6 +5,7 @@ import {
   computed,
   DestroyRef,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   Observable,
   Subject,
@@ -15,7 +16,7 @@ import {
   tap,
   throwError,
 } from 'rxjs';
-import { ApiClientService } from '@nx-boilerplate/data-access';
+import { ApiClientService, SessionStateService } from '@nx-boilerplate/data-access';
 import {
   IApiResponse,
   IAreaCode,
@@ -55,6 +56,7 @@ interface CalendarFetchRequest {
 })
 export class AppointmentLogicService {
   private readonly apiClient = inject(ApiClientService);
+  private readonly sessionState = inject(SessionStateService);
   private readonly destroyRef = inject(DestroyRef);
 
   /**
@@ -152,6 +154,10 @@ export class AppointmentLogicService {
   public readonly areaCodes = this.#areaCodes.asReadonly();
 
   constructor() {
+    this.sessionState.loggedOut$
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.resetState());
+
     this.loadProcedures();
     this.fetchActiveProfessionals();
     this.fetchAreaCodes();
@@ -727,5 +733,21 @@ export class AppointmentLogicService {
    */
   confirmBooking(body: ICreateAppointmentBody): Observable<IApiResponse<unknown>> {
     return this.apiClient.post<unknown>('/api/appointments', body);
+  }
+
+  /**
+   * Restablece todas las señales con datos clínicos, de agenda y de usuario ante el cierre de sesión.
+   */
+  public resetState(): void {
+    this.#bookingContext.set(null);
+    this._patientHistory.set(null);
+    this.#isNewPatient.set(false);
+    this._procedures.set([]);
+    this.#weekDays.set([]);
+    this.#activeProfessional.set(null);
+    this.#availableProfessionals.set([]);
+    this.#currentWeekOffset.set(0);
+    this.#calendarError.set(null);
+    this.#activeTab.set(AGENDADOR_TABS.FORM);
   }
 }

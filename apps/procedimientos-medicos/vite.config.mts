@@ -7,6 +7,11 @@ export default defineConfig(() => ({
   root: __dirname,
   cacheDir: '../../node_modules/.vite/apps/procedimientos-medicos',
   plugins: [angular(), nxViteTsPaths()],
+  server: {
+    fs: {
+      allow: ['../..'],
+    },
+  },
   test: {
     name: 'procedimientos-medicos',
     watch: false,

@@ -68,7 +68,7 @@
             <span class="workspace-badge">{{ currentWorkspace()?.consultorioId }}</span>
             <span class="user-name">{{ currentUser()?.nombre_completo || currentUser()?.email }}</span>
           </div>
-          <button mat-icon-button (click)="logout()" title="Cerrar sesión" aria-label="Cerrar sesión">
+          <button mat-icon-button (click)="logout()" [disabled]="isLoggingOut()" title="Cerrar sesión" aria-label="Cerrar sesión">
             <mat-icon>logout</mat-icon>
           </button>
         } @else {

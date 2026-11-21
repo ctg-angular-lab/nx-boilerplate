@@ -1,18 +1,19 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectionStrategy, Component, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterModule } from '@angular/router';
-import { filter } from 'rxjs';
+import { catchError, filter, finalize, of } from 'rxjs';
 import { MatIconModule, MAT_ICON_DEFAULT_OPTIONS } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { MatSidenavModule } from '@angular/material/sidenav';
 import { MatToolbarModule } from '@angular/material/toolbar';
 import { MatListModule } from '@angular/material/list';
 import { MatDialog } from '@angular/material/dialog';
-import { CalendarLinkService, SessionStateService } from '@nx-boilerplate/data-access';
+import { ApiClientService, CalendarLinkService, SessionStateService } from '@nx-boilerplate/data-access';
 import { ConfirmationModalComponent, ConfirmationModalData } from '@nx-boilerplate/layouts';
 
-const RELINK_DISMISSED_KEY = 'calendar_relink_dismissed';
+export const RELINK_DISMISSED_KEY = 'calendar_relink_dismissed';
+export const OAUTH_STATE_KEY = 'oauth_state';
 
 interface MfeRoute {
   path: string;
@@ -44,11 +45,14 @@ interface MfeRoute {
 export class App {
   private readonly router = inject(Router);
   private readonly sessionState = inject(SessionStateService);
+  private readonly apiClient = inject(ApiClientService);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly dialog = inject(MatDialog);
   private readonly calendarLink = inject(CalendarLinkService);
   private relinkPromptShown = false;
 
   readonly isSidenavOpen = signal<boolean>(false);
+  readonly isLoggingOut = signal<boolean>(false);
 
   readonly currentUser = this.sessionState.currentUser;
   readonly currentWorkspace = this.sessionState.currentWorkspace;
@@ -64,6 +68,21 @@ export class App {
   ]);
 
   constructor() {
+    // Sincronización Cross-Tab y reacción a deslogueos remotos
+    this.sessionState.loggedOut$
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        try {
+          sessionStorage.removeItem(RELINK_DISMISSED_KEY);
+          sessionStorage.removeItem(OAUTH_STATE_KEY);
+        } catch {
+          // Entorno sin acceso a sessionStorage
+        }
+        if (!this.router.url.startsWith('/login')) {
+          this.router.navigate(['/login'], { replaceUrl: true });
+        }
+      });
+
     // Refresco del estado de calendario al iniciar y al volver a la pestaña (detecta revocaciones)
     if (this.isAuthenticated()) {
       this.refreshCalendarState();
@@ -92,7 +111,7 @@ export class App {
     this.router.events
       .pipe(
         filter((event): event is NavigationEnd => event instanceof NavigationEnd),
-        takeUntilDestroyed()
+        takeUntilDestroyed(this.destroyRef)
       )
       .subscribe(() => {
         this.closeSidenav();
@@ -142,8 +161,31 @@ export class App {
   }
 
   logout(): void {
-    sessionStorage.removeItem(RELINK_DISMISSED_KEY);
-    this.sessionState.clearSession();
-    this.router.navigate(['/login']);
+    if (this.isLoggingOut()) {
+      return;
+    }
+    this.isLoggingOut.set(true);
+
+    // 1. Llamar PRIMERO a POST /api/auth/logout mientras sessionTokenInterceptor aún tiene el Bearer token
+    this.apiClient
+      .post('/api/auth/logout', {})
+      .pipe(
+        catchError(() => of(null)),
+        finalize(() => {
+          // 2. Limpiar claves transitorias de sessionStorage
+          try {
+            sessionStorage.removeItem(RELINK_DISMISSED_KEY);
+            sessionStorage.removeItem(OAUTH_STATE_KEY);
+          } catch {
+            // Entorno sin acceso a sessionStorage
+          }
+          // 3. Limpiar sesión local (dispara loggedOut$ y limpia localStorage)
+          this.sessionState.clearSession();
+          this.isLoggingOut.set(false);
+          // 4. Redirigir reemplazando el historial para bloquear el botón Atrás
+          this.router.navigate(['/login'], { replaceUrl: true });
+        })
+      )
+      .subscribe();
   }
 }

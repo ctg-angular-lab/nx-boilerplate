@@ -9,7 +9,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Observable, Subject, catchError, finalize, of, switchMap, tap } from 'rxjs';
-import { ApiClientService } from '@nx-boilerplate/data-access';
+import { ApiClientService, SessionStateService } from '@nx-boilerplate/data-access';
 import {
   IAppointmentDashboard,
   AppointmentConfirmationStatus,
@@ -31,6 +31,7 @@ export interface DashboardSummaryStats {
 })
 export class ConfirmacionCitasService {
   private readonly apiClient = inject(ApiClientService);
+  private readonly sessionState = inject(SessionStateService);
   private readonly destroyRef = inject(DestroyRef);
 
   // -------------------------------------------------------------------------
@@ -110,6 +111,10 @@ export class ConfirmacionCitasService {
   // Constructor con Pipeline Reactivo
   // -------------------------------------------------------------------------
   constructor() {
+    this.sessionState.loggedOut$
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.resetState());
+
     this.#fetchTrigger$
       .pipe(
         switchMap(({ date, doctorEmail }) => {
@@ -271,5 +276,18 @@ export class ConfirmacionCitasService {
         )
         .subscribe();
     });
+  }
+
+  /**
+   * Restablece las citas diarias, filtros y errores ante el cierre de sesión.
+   */
+  public resetState(): void {
+    this.#dailyAppointments.set([]);
+    this.#searchQuery.set('');
+    this.#selectedDoctorEmail.set(null);
+    this.#selectedStatus.set('TENTATIVE');
+    this.#selectedDate.set(formatDateYMD(getColombiaToday()));
+    this.#error.set(null);
+    this.#isLoadingDashboard.set(false);
   }
 }

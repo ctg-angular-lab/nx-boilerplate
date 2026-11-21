@@ -2,33 +2,36 @@
 
 > **Ficha Técnica del Módulo**  
 > * **Ubicación en Monorepo:** Transversal  
->   * **Frontend:** `app-shell/src/app/`, `libs/shared/data-access/src/lib/services/`, `libs/shared/data-access/src/lib/interceptors/`  
->   * **Backend:** `services/api-gateway/src/controllers/auth.controller.ts`, `services/api-gateway/src/guards/jwt-auth.guard.ts`, `services/api-gateway/src/interceptors/no-cache.interceptor.ts`, `services/api-gateway/src/services/token-blacklist.service.ts`  
+>   * **Frontend Host:** `app-shell/src/app/`  
+>   * **Microfrontends (MFEs):** `apps/agendador-citas/`, `apps/historial-pacientes/`, `apps/lista-profesionales/`, `apps/procedimientos-medicos/`  
+>   * **Capa Compartida Data-Access:** `libs/shared/data-access/src/lib/services/`, `libs/shared/data-access/src/lib/interceptors/`, `libs/shared/data-access/src/lib/guards/`  
+>   * **Backend API Gateway:** `services/api-gateway/src/controllers/auth.controller.ts`, `services/api-gateway/src/guards/jwt-auth.guard.ts`, `services/api-gateway/src/interceptors/no-cache.interceptor.ts`, `services/api-gateway/src/services/token-blacklist.service.ts`  
 >   * **Microservicios AMQP:** `services/procedures-service/src/controllers/auth-message.controller.ts`  
 >   * **Contratos y DTOs:** `@nx-boilerplate/shared-dtos` (`UserLoggedOutEventDto`), `@nx-boilerplate/api-interfaces`  
-> * **Tipo de Módulo:** Feature Arquitectónica Integral (Frontend Reactivo + Revocación Centralizada Redis + Guard de Seguridad + Prevención de Caché + Auditoría RabbitMQ)  
+> * **Tipo de Módulo:** Feature Arquitectónica Integral (Frontend Reactivo + Revocación Centralizada Redis + Guard de Seguridad + Prevención de Caché + Cancelación en Vuelo + Limpieza SSOT en Memoria + Auditoría RabbitMQ)  
 > * **Tags Nx (`project.json`):** `["scope:shared", "type:data-access"]`, `["scope:frontend", "type:app"]`, `["scope:backend", "type:service"]`  
-> * **Estado:** **Activo y Robusto (End-to-End)**  
+> * **Estado:** **Activo y Robusto (End-to-End Enterprise Grade)**  
 > * **Documentos Relacionados:** [`00-api-gateway.md`](./documentacion-back/00-api-gateway.md), [`04-auth-sesion-multi-tenant.md`](./documentacion-back/04-auth-sesion-multi-tenant.md), [`app-shell.md`](./documentacion-front/app-shell.md), [`login.md`](./documentacion-front/login.md)
 
 ---
 
 ## 1. Propósito y Resumen Ejecutivo
 
-El **Sistema de Cierre de Sesión (LogOut)** garantiza la terminación segura y exhaustiva de la sesión de trabajo activa de profesionales de la salud y administradores en el ecosistema monorepo Nx. Su arquitectura combina **cinco líneas de defensa**:
+El **Sistema de Cierre de Sesión (LogOut)** garantiza la terminación segura, exhaustiva e inmediata de la sesión activa en el ecosistema monorepo Nx. Su arquitectura combina **seis líneas de defensa**:
 
-1. **Destrucción Inmediata del Estado Reactivo en Cliente:** Restablece a `null` las señales de identidad (`currentUser`, `consultorioId`, `accessToken`, etc.) compartidas en memoria vía `SessionStateService`.
-2. **Purga de Persistencia en Navegador:** Remueve de `localStorage` la sesión serializada (`nx_clinic_session`) y de `sessionStorage` banderas transitorias como `calendar_relink_dismissed`.
-3. **Desactivación de Inyección de Credenciales HTTP:** El interceptor funcional `sessionTokenInterceptor` cesa inmediatamente la inyección de `Authorization: Bearer <token>` y `X-Consultorio-Id`.
-4. **Revocación Centralizada con TTL Dinámico en Redis:** El endpoint `POST /api/auth/logout` almacena el hash SHA-256 del token en una lista negra de Redis (`auth:blacklist:<hash>`) con tiempo de expiración idéntico al TTL remanente del JWT, impidiendo su reutilización en cualquier cliente o herramienta externa.
-5. **Protección en Runtime y Control de Caché en Gateway:**
-   * [`JwtAuthGuard`](file:///Users/usuario/Desktop/nx-boilerplate/services/api-gateway/src/guards/jwt-auth.guard.ts) verifica la validez criptográfica y la lista negra de Redis en cada petición clínica, rechazando tokens revocados con `401 Unauthorized`.
-   * [`NoCacheInterceptor`](file:///Users/usuario/Desktop/nx-boilerplate/services/api-gateway/src/interceptors/no-cache.interceptor.ts) inyecta cabeceras `no-store, no-cache` para evitar que datos clínicos protegidos queden almacenados en el historial o caché del navegador tras cerrar sesión.
-6. **Auditoría Asíncrona Desacoplada (RabbitMQ):** El Gateway emite el evento `auth.user-logged-out` hacia `procedures_queue`, donde `procedures-service` valida y registra la trazabilidad del evento sin bloquear la respuesta al usuario.
+1. **Llamada de Revocación en Servidor con Orden Seguro:** Dispara primero `POST /api/auth/logout` mientras la sesión y las cabeceras `Authorization: Bearer <token>` continúan activas, registrando el hash SHA-256 del token en la lista negra de Redis con TTL dinámico.
+2. **Resiliencia ante Fallos de Red (`finalize`):** Aunque la llamada HTTP a `/auth/logout` falle o se agote por timeout, el bloque `finalize()` garantiza la ejecución irrevocable de la purga local.
+3. **Destrucción del Estado Central y Persistencia:** Remueve `nx_clinic_session` de `localStorage`, limpia `calendar_relink_dismissed` y `oauth_state` de `sessionStorage`, restablece `#session` a `null` y emite en el bus reactivo `sessionState.loggedOut$`.
+4. **Cancelación Automática de Peticiones en Vuelo:** El interceptor `sessionTokenInterceptor` cancela inmediatamente mediante `takeUntil(sessionState.loggedOut$)` cualquier consulta clínica en curso, liberando conexiones HTTP.
+5. **Purga Profunda de Señales en Servicios SSOT de los MFEs:** Como los servicios `providedIn: 'root'` persisten en memoria en aplicaciones Microfrontend, cada servicio de dominio (`AppointmentLogicService`, `ConfirmacionCitasService`, `HistorialPacientesService`, `ProfesionalesAdminService`, `ProcedimientosAdminService`) escucha `loggedOut$` y ejecuta `resetState()`, limpiando expedientes, citas y catálogos en memoria.
+6. **Protección Declarativa de Navegación y Captura Centralizada 401:**
+   * [`authGuard`](file:///Users/usuario/Desktop/nx-boilerplate/libs/shared/data-access/src/lib/guards/auth.guard.ts) intercepta accesos no autenticados en el Angular Router y redirige hacia `/login`.
+   * [`authErrorInterceptor`](file:///Users/usuario/Desktop/nx-boilerplate/libs/shared/data-access/src/lib/interceptors/auth-error.interceptor.ts) captura cualquier respuesta `401 Unauthorized` de la API, purga la sesión y reconduce a `/login` con `{ replaceUrl: true }`.
+   * [`NoCacheInterceptor`](file:///Users/usuario/Desktop/nx-boilerplate/services/api-gateway/src/interceptors/no-cache.interceptor.ts) en el API Gateway inyecta cabeceras `no-store, no-cache` para evitar que datos clínicos protegidos queden en el historial del navegador.
 
 ---
 
-## 2. Diagrama Global de Arquitectura y Secuencia
+## 2. Diagrama Global de Arquitectura y Secuencia (Orden Seguro)
 
 ```mermaid
 sequenceDiagram
@@ -36,46 +39,50 @@ sequenceDiagram
     actor Usuario as Médico / Administrador
     participant HostUI as App Shell Toolbar (:4200)
     participant ShellComp as App Component (app.ts)
-    participant SessionSvc as SessionStateService (data-access)
-    participant Storage as Browser Storage (localStorage / sessionStorage)
-    participant GatewayAuth as AuthController (api-gateway :3000)
+    participant ApiClient as ApiClientService (:3000)
     participant Redis as Redis Cache (auth:blacklist)
     participant RMQ as RabbitMQ (procedures_queue)
     participant ProcSvc as procedures-service (:auth.user-logged-out)
-    participant JwtGuard as JwtAuthGuard (api-gateway)
-    participant ClinicalCtrl as Controladores Clínicos (/api/patients, /api/appointments)
+    participant SessionSvc as SessionStateService (data-access)
+    participant Storage as Browser Storage (local/sessionStorage)
+    participant Interceptor as sessionTokenInterceptor
+    participant MFEs as Servicios SSOT de MFEs (Memoria)
+    participant Router as Angular Router
 
-    Usuario->>HostUI: Clic en botón "Cerrar sesión" (icono logout)
-    HostUI->>ShellComp: Dispara evento logout()
+    Usuario->>HostUI: Clic en botón "Cerrar sesión"
+    HostUI->>ShellComp: logout() [isLoggingOut() = true, botón deshabilitado]
     
+    rect rgb(255, 245, 238)
+        note over ShellComp,ProcSvc: 1. Revocación en Servidor y Auditoría (Token Bearer Aún Activo)
+        ShellComp->>ApiClient: POST /api/auth/logout (Authorization: Bearer <token>)
+        ApiClient->>Redis: SET auth:blacklist:<sha256> 1 EX ttlSeconds
+        ApiClient->>RMQ: client.emit('auth.user-logged-out', UserLoggedOutEventDto)
+        RMQ-->>ProcSvc: Registro de auditoría asíncrono
+        ApiClient-->>ShellComp: 200 OK (o fallback tolerante con catchError)
+    end
+
     rect rgb(240, 248, 255)
-        note over ShellComp,Storage: 1. Purga de Estado Local (Cliente)
+        note over ShellComp,Storage: 2. Bloque finalize() - Purga de Almacenamiento Local
         ShellComp->>Storage: sessionStorage.removeItem('calendar_relink_dismissed')
+        ShellComp->>Storage: sessionStorage.removeItem('oauth_state')
         ShellComp->>SessionSvc: clearSession()
         SessionSvc->>Storage: localStorage.removeItem('nx_clinic_session')
         SessionSvc->>SessionSvc: this.#session.set(null)
+        SessionSvc->>SessionSvc: this.#loggedOut$.next()
     end
 
-    rect rgb(255, 245, 238)
-        note over ShellComp,GatewayAuth: 2. Revocación en Servidor y Auditoría
-        ShellComp->>GatewayAuth: POST /api/auth/logout (Authorization: Bearer <token>)
-        GatewayAuth->>GatewayAuth: Verifica firma y calcula TTL restante
-        GatewayAuth->>Redis: SET auth:blacklist:<sha256> 1 EX ttlSeconds
-        GatewayAuth->>RMQ: client.emit('auth.user-logged-out', UserLoggedOutEventDto)
-        RMQ-->>ProcSvc: @EventPattern('auth.user-logged-out')
-        ProcSvc->>ProcSvc: Validación DTO y Registro de Auditoría
-        GatewayAuth-->>ShellComp: 200 OK ({ success: true, message: 'Sesión finalizada con éxito' })
+    rect rgb(245, 255, 245)
+        note over SessionSvc,MFEs: 3. Cascada Reactiva de Cancelación y Limpieza en Memoria
+        SessionSvc-->>Interceptor: loggedOut$ -> Cancela peticiones en vuelo (takeUntil)
+        SessionSvc-->>MFEs: loggedOut$ -> resetState() en agendador, historial, profesionales y procedimientos
+        MFEs->>MFEs: Restablece todas las señales clínicas a [], null y pestaña inicial
     end
 
     rect rgb(255, 235, 235)
-        note over JwtGuard,ClinicalCtrl: 3. Bloqueo Inmediato de Peticiones Subsiguientes
-        Usuario->>ClinicalCtrl: Intento de GET /api/patients con token revocado
-        ClinicalCtrl->>JwtGuard: canActivate(context)
-        JwtGuard->>Redis: isTokenRevoked(sha256) -> true
-        JwtGuard-->>Usuario: 401 Unauthorized ('La sesión ha sido cerrada')
+        note over ShellComp,Router: 4. Redirección Protegida
+        ShellComp->>ShellComp: isLoggingOut.set(false)
+        ShellComp->>Router: navigate(['/login'], { replaceUrl: true })
     end
-
-    ShellComp->>ShellComp: router.navigate(['/login'])
 ```
 
 ---
@@ -84,7 +91,7 @@ sequenceDiagram
 
 ### 3.1 Disparador en Capa de Presentación ([`app-shell/src/app/app.html`](file:///Users/usuario/Desktop/nx-boilerplate/app-shell/src/app/app.html))
 
-El botón de cierre de sesión reside en la barra de navegación principal (`MatToolbar`), condicionado reactivamente por la señal `isAuthenticated()`:
+El botón de cierre de sesión reside en la barra de navegación principal (`MatToolbar`), condicionado por `isAuthenticated()` y protegido contra clics concurrentes mediante `[disabled]="isLoggingOut()"`:
 
 ```html
 @if (isAuthenticated()) {
@@ -98,7 +105,7 @@ El botón de cierre de sesión reside en la barra de navegación principal (`Mat
     <span class="workspace-badge">{{ currentWorkspace()?.consultorioId }}</span>
     <span class="user-name">{{ currentUser()?.nombre_completo || currentUser()?.email }}</span>
   </div>
-  <button mat-icon-button (click)="logout()" title="Cerrar sesión" aria-label="Cerrar sesión">
+  <button mat-icon-button (click)="logout()" [disabled]="isLoggingOut()" title="Cerrar sesión" aria-label="Cerrar sesión">
     <mat-icon>logout</mat-icon>
   </button>
 } @else {
@@ -111,53 +118,115 @@ El botón de cierre de sesión reside en la barra de navegación principal (`Mat
 
 ### 3.2 Controlador del Host ([`app-shell/src/app/app.ts`](file:///Users/usuario/Desktop/nx-boilerplate/app-shell/src/app/app.ts))
 
-Orquesta la limpieza en cliente y la redirección:
+Orquesta la reacción a eventos remotos de cierre de sesión y el flujo de logout en orden seguro:
 
 ```typescript
+export const RELINK_DISMISSED_KEY = 'calendar_relink_dismissed';
+export const OAUTH_STATE_KEY = 'oauth_state';
+
+// En el constructor: Sincronización Cross-Tab y reacción reactiva
+this.sessionState.loggedOut$
+  .pipe(takeUntilDestroyed(this.destroyRef))
+  .subscribe(() => {
+    try {
+      sessionStorage.removeItem(RELINK_DISMISSED_KEY);
+      sessionStorage.removeItem(OAUTH_STATE_KEY);
+    } catch {
+      // Entorno sin acceso a sessionStorage
+    }
+    if (!this.router.url.startsWith('/login')) {
+      this.router.navigate(['/login'], { replaceUrl: true });
+    }
+  });
+
+// Método logout() con orden seguro de 4 pasos
 logout(): void {
-  // 1. Elimina la bandera de posposición del modal de Google Calendar
-  sessionStorage.removeItem(RELINK_DISMISSED_KEY); // 'calendar_relink_dismissed'
+  if (this.isLoggingOut()) {
+    return;
+  }
+  this.isLoggingOut.set(true);
 
-  // 2. Limpia el almacén central de sesión (Signals + LocalStorage)
-  this.sessionState.clearSession();
-
-  // 3. Redirige a la vista de autenticación
-  this.router.navigate(['/login']);
+  // 1. Llamar PRIMERO a POST /api/auth/logout mientras sessionTokenInterceptor aún tiene el Bearer token
+  this.apiClient
+    .post('/api/auth/logout', {})
+    .pipe(
+      catchError(() => of(null)),
+      finalize(() => {
+        // 2. Limpiar claves transitorias de sessionStorage
+        try {
+          sessionStorage.removeItem(RELINK_DISMISSED_KEY);
+          sessionStorage.removeItem(OAUTH_STATE_KEY);
+        } catch {
+          // Entorno sin acceso a sessionStorage
+        }
+        // 3. Limpiar sesión local (dispara loggedOut$ y limpia localStorage)
+        this.sessionState.clearSession();
+        this.isLoggingOut.set(false);
+        // 4. Redirigir reemplazando el historial para bloquear el botón Atrás
+        this.router.navigate(['/login'], { replaceUrl: true });
+      })
+    )
+    .subscribe();
 }
 ```
 
-### 3.3 Servicio de Estado de Sesión ([`session-state.service.ts`](file:///Users/usuario/Desktop/nx-boilerplate/libs/shared/data-access/src/lib/services/session-state.service.ts))
+### 3.3 Servicio de Estado de Sesión y Sincronización Cross-Tab ([`session-state.service.ts`](file:///Users/usuario/Desktop/nx-boilerplate/libs/shared/data-access/src/lib/services/session-state.service.ts))
 
-Servicio singleton (`providedIn: 'root'`) que gestiona la fuente de verdad reactiva:
+Escucha activamente el evento `storage` de la Web API para propagar el cierre de sesión en tiempo real a todas las pestañas abiertas:
 
 ```typescript
 export const SESSION_STORAGE_KEY = 'nx_clinic_session';
 
 @Injectable({ providedIn: 'root' })
 export class SessionStateService {
+  readonly #destroyRef = inject(DestroyRef);
   readonly #session = signal<IAuthSessionResponse | null>(this.readSessionFromStorage());
 
-  readonly session = this.#session.asReadonly();
-  readonly currentUser = computed<IAuthUser | null>(() => this.#session()?.user ?? null);
-  readonly currentWorkspace = computed<IAuthWorkspace | null>(() => this.#session()?.workspace ?? null);
-  readonly consultorioId = computed<string | null>(() => this.#session()?.workspace.consultorioId ?? null);
-  readonly accessToken = computed<string | null>(() => this.#session()?.accessToken ?? null);
-  readonly isAuthenticated = computed<boolean>(() => !!this.#session()?.accessToken);
+  readonly #loggedOut$ = new Subject<void>();
+  readonly loggedOut$ = this.#loggedOut$.asObservable();
 
-  clearSession(): void {
-    try {
-      localStorage.removeItem(SESSION_STORAGE_KEY);
-    } catch {
-      // Manejo seguro ante entornos con almacenamiento restringido
+  constructor() {
+    if (typeof window !== 'undefined') {
+      fromEvent<StorageEvent>(window, 'storage')
+        .pipe(takeUntilDestroyed(this.#destroyRef))
+        .subscribe((event) => {
+          // Si otra pestaña eliminó la sesión, sincroniza localmente sin redundancia de I/O
+          if (
+            (event.key === SESSION_STORAGE_KEY && event.newValue === null) ||
+            event.key === null
+          ) {
+            if (this.#session() !== null) {
+              this.clearSession({ removeStorage: false });
+            }
+          }
+          // Si otra pestaña inició sesión, sincroniza el nuevo token
+          else if (event.key === SESSION_STORAGE_KEY && event.newValue) {
+            try {
+              const updated = JSON.parse(event.newValue) as IAuthSessionResponse;
+              this.#session.set(updated);
+            } catch {
+              // Ignorar payload no serializable
+            }
+          }
+        });
+    }
+  }
+
+  clearSession(options: { removeStorage?: boolean } = { removeStorage: true }): void {
+    if (options.removeStorage !== false) {
+      try {
+        localStorage.removeItem(SESSION_STORAGE_KEY);
+      } catch {
+        // Almacenamiento restringido
+      }
     }
     this.#session.set(null);
+    this.#loggedOut$.next();
   }
 }
 ```
 
-### 3.4 Desactivación y Cancelación en Vuelo en el Interceptor HTTP ([`session-token.interceptor.ts`](file:///Users/usuario/Desktop/nx-boilerplate/libs/shared/data-access/src/lib/interceptors/session-token.interceptor.ts))
-
-Al restablecer `#session` a `null`, `accessToken()` y `consultorioId()` devuelven `null`. Además, el interceptor cancela automáticamente todas las peticiones en vuelo mediante `takeUntil(sessionState.loggedOut$)`, exceptuando la llamada a `/auth/logout`:
+### 3.4 Interceptor de Cancelación en Vuelo ([`session-token.interceptor.ts`](file:///Users/usuario/Desktop/nx-boilerplate/libs/shared/data-access/src/lib/interceptors/session-token.interceptor.ts))
 
 ```typescript
 export const sessionTokenInterceptor: HttpInterceptorFn = (req, next) => {
@@ -166,126 +235,105 @@ export const sessionTokenInterceptor: HttpInterceptorFn = (req, next) => {
   const consultorioId = sessionState.consultorioId();
 
   let headers = req.headers;
-
-  // Si no hay token activo, no adjunta Authorization
   if (token && !headers.has('Authorization')) {
     headers = headers.set('Authorization', `Bearer ${token}`);
   }
-
-  // Si no hay consultorio activo, no adjunta X-Consultorio-Id
   if (consultorioId && !headers.has('X-Consultorio-Id')) {
     headers = headers.set('X-Consultorio-Id', consultorioId);
   }
 
   const modifiedReq = req.clone({ headers });
 
-  // Permite que la petición de logout al backend complete su ciclo
+  // Bypass para que el logout hacia el backend siempre concluya
   const isLogoutRequest = req.url.includes('/auth/logout');
   if (isLogoutRequest) {
     return next(modifiedReq);
   }
 
-  // Cancela automáticamente peticiones clínicas en vuelo al cerrar sesión
+  // Cancela automáticamente peticiones clínicas en vuelo ante loggedOut$
   return next(modifiedReq).pipe(takeUntil(sessionState.loggedOut$));
 };
 ```
+
+### 3.5 Interceptor de Captura de Errores 401 ([`auth-error.interceptor.ts`](file:///Users/usuario/Desktop/nx-boilerplate/libs/shared/data-access/src/lib/interceptors/auth-error.interceptor.ts))
+
+```typescript
+export const authErrorInterceptor: HttpInterceptorFn = (req, next) => {
+  const sessionState = inject(SessionStateService);
+  const router = inject(Router);
+
+  return next(req).pipe(
+    catchError((error: unknown) => {
+      if (error instanceof HttpErrorResponse && error.status === 401) {
+        const isAuthEndpoint =
+          req.url.includes('/auth/login') || req.url.includes('/auth/logout');
+
+        if (!isAuthEndpoint && sessionState.isAuthenticated()) {
+          try {
+            sessionStorage.removeItem('calendar_relink_dismissed');
+            sessionStorage.removeItem('oauth_state');
+          } catch {
+            // Manejo seguro
+          }
+
+          sessionState.clearSession();
+
+          if (!router.url.startsWith('/login')) {
+            router.navigate(['/login'], { replaceUrl: true });
+          }
+        }
+      }
+      return throwError(() => error);
+    })
+  );
+};
+```
+
+### 3.6 Guard Funcional de Rutas ([`auth.guard.ts`](file:///Users/usuario/Desktop/nx-boilerplate/libs/shared/data-access/src/lib/guards/auth.guard.ts))
+
+```typescript
+export const authGuard: CanActivateFn = () => {
+  const sessionState = inject(SessionStateService);
+  const router = inject(Router);
+
+  if (sessionState.isAuthenticated()) {
+    return true;
+  }
+
+  return router.createUrlTree(['/login']);
+};
+```
+
+### 3.7 Purga en Memoria en Servicios SSOT de Microfrontends (`resetState()`)
+
+Cada servicio de dominio inyecta `SessionStateService` y `DestroyRef`, suscribiéndose a `loggedOut$` para restablecer sus señales a su estado inicial:
+
+| Microfrontend | Servicio SSOT | Señales Purgadas en `resetState()` |
+|---|---|---|
+| `agendador-citas` | [`AppointmentLogicService`](file:///Users/usuario/Desktop/nx-boilerplate/apps/agendador-citas/src/app/services/appointment-logic.service.ts) | `#bookingContext`, `_patientHistory`, `#weekDays`, `#activeProfessional`, `#availableProfessionals`, `_procedures`, `#currentWeekOffset`, `#calendarError`, `#isNewPatient`, `#activeTab` $\rightarrow$ `FORM`. |
+| `agendador-citas` | [`ConfirmacionCitasService`](file:///Users/usuario/Desktop/nx-boilerplate/apps/agendador-citas/src/app/services/confirmacion-citas.service.ts) | `#dailyAppointments`, `#searchQuery`, `#selectedDoctorEmail`, `#selectedStatus`, `#selectedDate`, `#error`, `#isLoadingDashboard`. |
+| `historial-pacientes` | [`HistorialPacientesService`](file:///Users/usuario/Desktop/nx-boilerplate/apps/historial-pacientes/src/app/services/historial-pacientes.service.ts) | `#patientsList`, `#selectedPatient`, `#clinicalRecords`, `#doctors`, `#procedures`, `#error`, `#saveError`, `#activeTab` $\rightarrow$ `DIRECTORY`. |
+| `lista-profesionales` | [`ProfesionalesAdminService`](file:///Users/usuario/Desktop/nx-boilerplate/apps/lista-profesionales/src/app/services/profesionales-admin.service.ts) | `#profesionalesList`, `#editingProfessional`, `#procedures`, `#categories`, `#error`, `#saveError`, `#activeTab` $\rightarrow$ `LIST`. |
+| `procedimientos-medicos` | [`ProcedimientosAdminService`](file:///Users/usuario/Desktop/nx-boilerplate/apps/procedimientos-medicos/src/app/services/procedimientos-admin.service.ts) | `#allProcedimientos`, `#editingProcedure`, `#isRestoringInactive`, `#doctors`, `#error`, `#saveError`, `#activeTab` $\rightarrow$ `LIST`. |
 
 ---
 
 ## 4. Arquitectura de Revocación y Seguridad en Backend
 
 ### 4.1 Servicio de Lista Negra en Redis ([`token-blacklist.service.ts`](file:///Users/usuario/Desktop/nx-boilerplate/services/api-gateway/src/services/token-blacklist.service.ts))
-
-Ubicado en `services/api-gateway`, gestiona la persistencia volátil de tokens invalidados con ioredis:
-
-```typescript
-@Injectable()
-export class TokenBlacklistService {
-  private readonly redisClient: Redis;
-
-  // Calcula SHA-256 para no almacenar JWTs crudos en memoria
-  private hashToken(token: string): string {
-    return createHash('sha256').update(token).digest('hex');
-  }
-
-  // Almacena en Redis con TTL dinámico en segundos
-  async revokeToken(token: string, ttlSeconds: number): Promise<void> {
-    if (!token || ttlSeconds <= 0) return;
-    const key = `auth:blacklist:${this.hashToken(token)}`;
-    await this.redisClient.set(key, '1', 'EX', ttlSeconds);
-  }
-
-  // Verifica si el hash del token existe en la lista de bloqueo
-  async isTokenRevoked(token: string): Promise<boolean> {
-    if (!token) return false;
-    const key = `auth:blacklist:${this.hashToken(token)}`;
-    const exists = await this.redisClient.exists(key);
-    return exists === 1;
-  }
-}
-```
+* Calcula el hash SHA-256 (`crypto.createHash('sha256')`) del JWT.
+* Almacena en Redis con llave `auth:blacklist:<hash>` y expiración exacta (`EX ttlSeconds`).
 
 ### 4.2 Endpoint `POST /api/auth/logout` ([`auth.controller.ts`](file:///Users/usuario/Desktop/nx-boilerplate/services/api-gateway/src/controllers/auth.controller.ts))
-
-* **Idempotencia:** Si la petición no incluye token o el token no es válido, responde `200 OK` para asegurar que el cliente siempre pueda completar su flujo.
-* **Cálculo de TTL:** Extrae `payload.exp` y descuenta la marca de tiempo actual (`Math.floor(Date.now() / 1000)`).
-* **Emisión Asíncrona (RabbitMQ):** Emite el evento `auth.user-logged-out` con el contrato [`UserLoggedOutEventDto`](file:///Users/usuario/Desktop/nx-boilerplate/libs/shared/dtos/src/lib/auth.dto.ts):
-  ```typescript
-  export class UserLoggedOutEventDto {
-    @IsEmail() @IsNotEmpty() email!: string;
-    @IsString() @IsNotEmpty() consultorioId!: string;
-    @IsISO8601() @IsNotEmpty() loggedOutAt!: string;
-  }
-  ```
+* Idempotente (`200 OK`).
+* Emite el evento de auditoría `auth.user-logged-out` (`UserLoggedOutEventDto`) hacia `procedures_queue` en RabbitMQ.
 
 ### 4.3 `JwtAuthGuard` ([`jwt-auth.guard.ts`](file:///Users/usuario/Desktop/nx-boilerplate/services/api-gateway/src/guards/jwt-auth.guard.ts))
-
-Guard aplicado a todos los controladores clínicos sensibles para validar la sesión y consultar la lista negra en Redis:
-
-```typescript
-@Injectable()
-export class JwtAuthGuard implements CanActivate {
-  async canActivate(context: ExecutionContext): Promise<boolean> {
-    const request = context.switchToHttp().getRequest();
-    const token = this.extractTokenFromHeader(request);
-
-    if (!token) {
-      throw new UnauthorizedException('Token de sesión requerido');
-    }
-
-    const payload = this.jwtService.verify(token); // Lanza UnauthorizedException si expiró o es inválido
-
-    const isRevoked = await this.tokenBlacklistService.isTokenRevoked(token);
-    if (isRevoked) {
-      throw new UnauthorizedException('La sesión ha sido cerrada');
-    }
-
-    // Inyecta el usuario verificado para que @CurrentConsultorio() use el consultorioId real
-    request.user = payload;
-    return true;
-  }
-}
-```
+* Verifica firma, expiración y consulta en Redis `isTokenRevoked(token)`.
+* Inyecta el usuario verificado en `request.user` para que `@CurrentConsultorio()` resuelva el `consultorioId` de forma criptográficamente segura.
 
 ### 4.4 `NoCacheInterceptor` ([`no-cache.interceptor.ts`](file:///Users/usuario/Desktop/nx-boilerplate/services/api-gateway/src/interceptors/no-cache.interceptor.ts))
-
-Previene que el navegador o proxies almacenen datos clínicos en caché una vez cerrada la sesión:
-
-```typescript
-@Injectable()
-export class NoCacheInterceptor implements NestInterceptor {
-  intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
-    const response = context.switchToHttp().getResponse<Response>();
-    if (response && typeof response.setHeader === 'function') {
-      response.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-      response.setHeader('Pragma', 'no-cache');
-      response.setHeader('Expires', '0');
-      response.setHeader('Surrogate-Control', 'no-store');
-    }
-    return next.handle();
-  }
-}
-```
+* Inyecta `Cache-Control: no-store, no-cache, must-revalidate, proxy-revalidate`, `Pragma: no-cache`, `Expires: 0` y `Surrogate-Control: no-store` en todos los controladores clínicos sensibles.
 
 ---
 
@@ -295,40 +343,38 @@ export class NoCacheInterceptor implements NestInterceptor {
 |---|---|---|---|---|
 | `nx_clinic_session` | `localStorage` (Navegador) | Persistente | **Eliminado (`removeItem`)** | Contiene el token JWT, usuario y datos del consultorio. |
 | `calendar_relink_dismissed` | `sessionStorage` (Navegador) | Por pestaña | **Eliminado (`removeItem`)** | Bandera que silencia el modal de re-vinculación de Google Calendar. |
+| `oauth_state` | `sessionStorage` (Navegador) | Transitorio | **Eliminado (`removeItem`)** | Estado CSRF de autenticación con Google. |
 | `#session` | Memoria JS (`SessionStateService`) | Duración de app | **Asignado a `null`** | Desencadena la recomputación reactiva (`isAuthenticated() = false`). |
 | `auth:blacklist:<sha256>` | Memoria Redis (`api-gateway`) | TTL dinámico (`EX`) | **Creado (`SET ... EX`)** | Invalida el JWT en servidor hasta su expiración natural. |
+| Señales SSOT de MFEs | Memoria JS (Servicios MFE) | Duración de app | **Purgadas (`resetState`)** | Evita fugas de datos clínicos y administrativos entre sesiones. |
 | `encryptedRefreshToken` | MongoDB Atlas (`auth-users`) | Persistente | **Preservado Intacto** | **Regla innegociable:** Permite que la sincronización delegada de Google Calendar siga operando en segundo plano. |
 
 ---
 
 ## 6. Cobertura de Pruebas Unitarias
 
-El sistema de LogOut cuenta con pruebas automatizadas en Vitest en todas sus capas:
-
 | Suite de Pruebas | Archivo de Especificación | Casos de Prueba Clave |
 |---|---|---|
-| **App Shell (Host)** | [`app-shell/src/app/app.spec.ts`](file:///Users/usuario/Desktop/nx-boilerplate/app-shell/src/app/app.spec.ts) | Limpieza de sesión, conmutación de botones en toolbar y redirección a `/login`. |
-| **Session State Service** | [`session-state.service.spec.ts`](file:///Users/usuario/Desktop/nx-boilerplate/libs/shared/data-access/src/lib/services/session-state.service.spec.ts) | Remoción de `nx_clinic_session` y reactividad de señales a `null`. |
-| **JwtAuthGuard** | [`jwt-auth.guard.spec.ts`](file:///Users/usuario/Desktop/nx-boilerplate/services/api-gateway/src/guards/jwt-auth.guard.spec.ts) | Token ausente (401), formato inválido (401), expirado (401), token en blacklist (401) y token válido (200 + `request.user`). |
-| **TokenBlacklistService** | [`token-blacklist.service.spec.ts`](file:///Users/usuario/Desktop/nx-boilerplate/services/api-gateway/src/services/token-blacklist.service.spec.ts) | Cálculo de hash SHA-256, almacenamiento con TTL dinámico y tolerancia a desconexión de Redis. |
-| **Auth Controller** | [`auth.controller.spec.ts`](file:///Users/usuario/Desktop/nx-boilerplate/services/api-gateway/src/controllers/auth.controller.spec.ts) | Endpoint `POST /api/auth/logout`: extracción de Bearer, cálculo de TTL y emisión AMQP `auth.user-logged-out`. |
+| **App Shell (Host)** | [`app-shell/src/app/app.spec.ts`](file:///Users/usuario/Desktop/nx-boilerplate/app-shell/src/app/app.spec.ts) | Orden estricto de llamada a API antes de limpiar sesión, resiliencia con `finalize()`, reacción a eventos cross-tab. |
+| **Session State Service** | [`session-state.service.spec.ts`](file:///Users/usuario/Desktop/nx-boilerplate/libs/shared/data-access/src/lib/services/session-state.service.spec.ts) | Emisión de `loggedOut$`, sincronización cross-tab (`StorageEvent`), opción `removeStorage: false`. |
+| **Session Token Interceptor** | [`session-token.interceptor.spec.ts`](file:///Users/usuario/Desktop/nx-boilerplate/libs/shared/data-access/src/lib/interceptors/session-token.interceptor.spec.ts) | Cancelación en vuelo con `takeUntil(loggedOut$)` y bypass para `/auth/logout`. |
+| **Auth Error Interceptor** | [`auth-error.interceptor.spec.ts`](file:///Users/usuario/Desktop/nx-boilerplate/libs/shared/data-access/src/lib/interceptors/auth-error.interceptor.spec.ts) | Captura centralizada de 401, purga de estado y redirección a `/login`. Exclusión de endpoints auth. |
+| **AuthGuard (Frontend)** | [`auth.guard.spec.ts`](file:///Users/usuario/Desktop/nx-boilerplate/libs/shared/data-access/src/lib/guards/auth.guard.spec.ts) | Retorno de `true` con sesión y de `UrlTree` hacia `/login` sin sesión. |
+| **AppointmentLogicService** | [`appointment-logic.service.spec.ts`](file:///Users/usuario/Desktop/nx-boilerplate/apps/agendador-citas/src/app/services/appointment-logic.service.spec.ts) | Purga de `bookingContext`, expediente de paciente, días de calendario y reseteo de pestaña a `FORM`. |
+| **ConfirmacionCitasService** | [`confirmacion-citas.service.spec.ts`](file:///Users/usuario/Desktop/nx-boilerplate/apps/agendador-citas/src/app/services/confirmacion-citas.service.spec.ts) | Purga de citas diarias, filtros de búsqueda y restablecimiento de estado. |
+| **HistorialPacientesService** | [`historial-pacientes.service.spec.ts`](file:///Users/usuario/Desktop/nx-boilerplate/apps/historial-pacientes/src/app/services/historial-pacientes.service.spec.ts) | Purga de pacientes, paciente seleccionado, registros clínicos y reseteo a `DIRECTORY`. |
+| **ProfesionalesAdminService** | [`profesionales-admin.service.spec.ts`](file:///Users/usuario/Desktop/nx-boilerplate/apps/lista-profesionales/src/app/services/profesionales-admin.service.spec.ts) | Purga de profesionales, profesional en edición y reseteo a `LIST`. |
+| **ProcedimientosAdminService** | [`procedimientos-admin.service.spec.ts`](file:///Users/usuario/Desktop/nx-boilerplate/apps/procedimientos-medicos/src/app/services/procedimientos-admin.service.spec.ts) | Purga de catálogo de procedimientos, procedimiento en edición y reseteo a `LIST`. |
+| **JwtAuthGuard (Backend)** | [`jwt-auth.guard.spec.ts`](file:///Users/usuario/Desktop/nx-boilerplate/services/api-gateway/src/guards/jwt-auth.guard.spec.ts) | Token ausente (401), formato inválido (401), expirado (401), token en blacklist (401) y token válido (200). |
+| **TokenBlacklistService** | [`token-blacklist.service.spec.ts`](file:///Users/usuario/Desktop/nx-boilerplate/services/api-gateway/src/services/token-blacklist.service.spec.ts) | Hash SHA-256, TTL dinámico y tolerancia a desconexión de Redis. |
 | **NoCacheInterceptor** | [`no-cache.interceptor.spec.ts`](file:///Users/usuario/Desktop/nx-boilerplate/services/api-gateway/src/interceptors/no-cache.interceptor.spec.ts) | Inyección obligatoria de las 4 cabeceras HTTP anti-caché. |
-| **AuthErrorInterceptor** | [`auth-error.interceptor.spec.ts`](file:///Users/usuario/Desktop/nx-boilerplate/libs/shared/data-access/src/lib/interceptors/auth-error.interceptor.spec.ts) | Captura centralizada de 401, purga de estado y redirección automática a `/login`. |
-| **AuthGuard (Frontend)** | [`auth.guard.spec.ts`](file:///Users/usuario/Desktop/nx-boilerplate/libs/shared/data-access/src/lib/guards/auth.guard.spec.ts) | Protección declarativa de rutas en Angular Router mediante `UrlTree` hacia `/login`. |
-
-Comandos de verificación:
-```bash
-# Ejecutar todas las pruebas del Gateway (37 pruebas pasando)
-npx vitest run --root services/api-gateway
-
-# Ejecutar pruebas del Host y capa de datos (36 pruebas pasando)
-npx vitest run --root app-shell
-npx vitest run --root libs/shared/data-access
-```
 
 ---
 
 ## 7. Hoja de Ruta para Robustecimiento Futuro
 
-1. **Migración a Cookies `HttpOnly; Secure; SameSite=Strict`:** Evaluar la emisión de tokens mediante cookies seguras desde el Gateway para reducir la superficie de exposición ante ataques XSS en `localStorage`.
-2. **Rotación Automática de Refresh Tokens en Cliente:** Implementar un mecanismo proactivo de renovación de token antes de la expiración para evitar desconexiones en sesiones prolongadas.
+1. **Sincronización Cross-Tab y Cancelación en Vuelo:** **Completado.** Implementado en `SessionStateService` (`storage` event) y `sessionTokenInterceptor` (`takeUntil(loggedOut$)`).
+2. **Canonicidad de `AuthGuard` y Captura Centralizada 401:** **Completado.** Implementado en `authGuard` y `authErrorInterceptor`, activado en `app-shell`.
+3. **Purga SSOT en Memoria de Microfrontends:** **Completado.** Implementado en los 5 servicios de dominio mediante `resetState()`.
+4. **Migración a Cookies `HttpOnly; Secure; SameSite=Strict`:** Evaluar la emisión de tokens mediante cookies seguras desde el Gateway para reducir la superficie de exposición ante ataques XSS en `localStorage`.
+5. **Rotación Automática de Refresh Tokens en Cliente:** Implementar un mecanismo proactivo de renovación de token antes de la expiración para evitar desconexiones en sesiones prolongadas.

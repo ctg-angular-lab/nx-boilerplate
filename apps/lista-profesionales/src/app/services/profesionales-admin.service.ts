@@ -1,5 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal, DestroyRef } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Observable, catchError, defer, finalize, map, of, tap } from 'rxjs';
 import {
   IActiveProfessional,
@@ -20,6 +21,13 @@ import {
 export class ProfesionalesAdminService {
   private readonly apiClient = inject(ApiClientService);
   private readonly sessionState = inject(SessionStateService);
+  private readonly destroyRef = inject(DestroyRef);
+
+  constructor() {
+    this.sessionState.loggedOut$
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.resetState());
+  }
 
   // --- Estado de la lista ---
   readonly #profesionalesList = signal<IActiveProfessional[]>([]);
@@ -316,5 +324,20 @@ export class ProfesionalesAdminService {
       if (typeof message === 'string' && message.trim()) return message;
     }
     return fallback;
+  }
+
+  /**
+   * Restablece el catálogo de profesionales y estados de edición ante el cierre de sesión.
+   */
+  public resetState(): void {
+    this.#profesionalesList.set([]);
+    this.#editingProfessional.set(null);
+    this.#procedures.set([]);
+    this.#categories.set([]);
+    this.#error.set(null);
+    this.#saveError.set(null);
+    this.#isLoading.set(false);
+    this.#isSaving.set(false);
+    this.#activeTab.set(PROFESIONALES_TABS.LIST);
   }
 }

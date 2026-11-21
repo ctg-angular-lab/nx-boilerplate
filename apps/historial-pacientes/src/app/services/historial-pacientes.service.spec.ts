@@ -7,7 +7,7 @@ import {
   IPatientHistory,
   IProcedure,
 } from '@nx-boilerplate/api-interfaces';
-import { ApiClientService } from '@nx-boilerplate/data-access';
+import { ApiClientService, SessionStateService } from '@nx-boilerplate/data-access';
 import { HISTORIAL_TABS } from '../models/historial-pacientes.models';
 import { HistorialPacientesService } from './historial-pacientes.service';
 
@@ -427,6 +427,29 @@ describe('HistorialPacientesService', () => {
         'Procedimiento X'
       );
       expect(service.resolveProcedureName(null)).toBe('No asignado');
+    });
+
+    it('debe limpiar los datos clínicos y restablecer la pestaña a DIRECTORY al emitir loggedOut$', () => {
+      const sessionState = TestBed.inject(SessionStateService);
+
+      apiClientMock.get.mockReturnValue(
+        of({ success: true, statusCode: 200, message: '', data: [mockPatient] })
+      );
+      service.loadPatients();
+      service.setSelectedPatient(mockPatient);
+      service.setActiveTab(HISTORIAL_TABS.EXPEDIENTE);
+      expect(service.patientsList().length).toBe(1);
+      expect(service.selectedPatient()).toEqual(mockPatient);
+      expect(service.activeTab()).toBe(HISTORIAL_TABS.EXPEDIENTE);
+
+      sessionState.clearSession();
+
+      expect(service.patientsList()).toEqual([]);
+      expect(service.selectedPatient()).toBeNull();
+      expect(service.clinicalRecords()).toEqual([]);
+      expect(service.doctors()).toEqual([]);
+      expect(service.procedures()).toEqual([]);
+      expect(service.activeTab()).toBe(HISTORIAL_TABS.DIRECTORY);
     });
   });
 });
