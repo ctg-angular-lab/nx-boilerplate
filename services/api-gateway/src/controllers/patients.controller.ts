@@ -8,6 +8,7 @@ import {
   Param,
   Patch,
   Post,
+  UseInterceptors,
 } from '@nestjs/common';
 import { ClientProxy } from '@nestjs/microservices';
 import {
@@ -18,8 +19,10 @@ import {
 import { ICitaMedica, IPatientHistory } from '@nx-boilerplate/api-interfaces';
 import { firstValueFrom, timeout } from 'rxjs';
 import { CurrentConsultorio } from '../decorators/current-consultorio.decorator';
+import { NoCacheInterceptor } from '../interceptors/no-cache.interceptor';
 
 @Controller('patients')
+@UseInterceptors(NoCacheInterceptor)
 export class PatientsController {
   constructor(
     @Inject('PATIENTS_SERVICE') private readonly patientsClient: ClientProxy,

@@ -16,6 +16,7 @@ describe('AuthController', () => {
     register: vi.fn(),
     reauthorizeCalendar: vi.fn(),
     getSession: vi.fn(),
+    logout: vi.fn(),
   };
 
   beforeEach(async () => {
@@ -113,5 +114,16 @@ describe('AuthController', () => {
 
     expect(result).toEqual(expectedResponse);
     expect(service.getSession).toHaveBeenCalledWith(authHeader);
+  });
+
+  it('debe delegar logout al servicio con authorization header', async () => {
+    const authHeader = 'Bearer token-jwt-123';
+    const expectedResponse = { message: 'Sesión cerrada exitosamente' };
+    mockAuthGatewayService.logout.mockResolvedValue(expectedResponse);
+
+    const result = await controller.logout(authHeader);
+
+    expect(result).toEqual(expectedResponse);
+    expect(service.logout).toHaveBeenCalledWith(authHeader);
   });
 });

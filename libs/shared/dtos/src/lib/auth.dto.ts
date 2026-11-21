@@ -2,6 +2,7 @@ import {
   IsArray,
   IsEmail,
   IsEnum,
+  IsISO8601,
   IsNotEmpty,
   IsObject,
   IsOptional,
@@ -16,10 +17,25 @@ import {
   IGoogleTokenRevokedEvent,
   IReauthorizeCalendarRequest,
   ISpecialtyCategoryRef,
+  IUserLoggedOutEvent,
   IWorkSchedule,
   UserRole,
 } from '@nx-boilerplate/api-interfaces';
 import { SpecialtyCategoryRefDto, WorkScheduleDto } from './professional.dto';
+
+export class UserLoggedOutEventDto implements IUserLoggedOutEvent {
+  @IsEmail({}, { message: 'El correo electrónico no es válido' })
+  @IsNotEmpty({ message: 'El correo electrónico es obligatorio' })
+  email!: string;
+
+  @IsString({ message: 'El consultorioId debe ser una cadena de texto' })
+  @IsNotEmpty({ message: 'El consultorioId es obligatorio' })
+  consultorioId!: string;
+
+  @IsISO8601({}, { message: 'loggedOutAt debe ser una fecha ISO8601 válida' })
+  @IsNotEmpty({ message: 'La fecha de cierre de sesión es obligatoria' })
+  loggedOutAt!: string;
+}
 
 export class GoogleExchangeCodeDto {
   @IsString({ message: 'El código de autorización debe ser una cadena de texto' })

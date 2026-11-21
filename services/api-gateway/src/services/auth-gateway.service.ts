@@ -14,6 +14,7 @@ import {
   IAuthSessionResponse,
   IAuthUser,
   IAuthWorkspace,
+  IUserLoggedOutEvent,
   GOOGLE_CALENDAR_EVENTS_SCOPE,
   IReauthorizeCalendarResponse,
   IGooglePreFillProfile,
@@ -22,6 +23,7 @@ import {
 } from '@nx-boilerplate/api-interfaces';
 import { CompleteRegistrationDto } from '@nx-boilerplate/shared-dtos';
 import { JwtService } from './jwt.service';
+import { TokenBlacklistService } from './token-blacklist.service';
 
 interface OnboardingTokenPayload {
   email: string;
@@ -38,7 +40,8 @@ export class AuthGatewayService {
   constructor(
     @Inject('PROCEDURES_SERVICE')
     private readonly proceduresClient: ClientProxy,
-    private readonly jwtService: JwtService
+    private readonly jwtService: JwtService,
+    private readonly tokenBlacklistService: TokenBlacklistService
   ) {
   }
 
@@ -356,5 +359,48 @@ export class AuthGatewayService {
       user,
       workspace,
     };
+  }
+
+  /**
+   * Cierre de sesión idempotente con revocación en Redis y evento de auditoría.
+   */
+  async logout(
+    authorizationHeader: string | undefined
+  ): Promise<{ message: string }> {
+    const bearer = authorizationHeader?.startsWith('Bearer ')
+      ? authorizationHeader.substring(7).trim()
+      : '';
+
+    if (!bearer) {
+      return { message: 'Sesión cerrada exitosamente' };
+    }
+
+    try {
+      const payload = this.jwtService.verify<{
+        email?: string;
+        consultorioId?: string;
+        exp?: number;
+      }>(bearer);
+
+      const now = Math.floor(Date.now() / 1000);
+      const ttl = (payload.exp ?? now) - now;
+
+      if (ttl > 0) {
+        await this.tokenBlacklistService.revokeToken(bearer, ttl);
+      }
+
+      if (payload.email) {
+        const eventPayload: IUserLoggedOutEvent = {
+          email: payload.email,
+          consultorioId: payload.consultorioId || 'consultorio-default',
+          loggedOutAt: new Date().toISOString(),
+        };
+        this.proceduresClient.emit('auth.user-logged-out', eventPayload);
+      }
+    } catch {
+      // Logout idempotente: si el token expiró o la firma es inválida, responde 200 sin romper
+    }
+
+    return { message: 'Sesión cerrada exitosamente' };
   }
 }

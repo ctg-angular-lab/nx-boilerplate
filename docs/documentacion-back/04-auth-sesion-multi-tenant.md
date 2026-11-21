@@ -140,6 +140,7 @@ Archivo: [`procedures-domain.service.ts`](file:///Users/usuario/Desktop/nx-boile
 | `POST` | `/api/auth/register` | `CompleteRegistrationDto` | `auth.complete-registration` | `12000ms` | Valida el `onboardingToken` y completa el registro. Retorna `IAuthSessionResponse` (`201`). |
 | `POST` | `/api/auth/google/reauthorize-calendar` | `ReauthorizeCalendarDto` (`code`, `redirectUri?`) + `Authorization` | `auth.update-calendar-token` | `10000ms` | Autorización incremental de Google Calendar (`calendar.events`): valida el JWT de la sesión activa, intercambia el código asegurando coincidencia de email y guarda el refresh token cifrado (`isCalendarLinked: true`). |
 | `GET` | `/api/auth/session` | Header `Authorization: Bearer <token>` | `auth.get-session` | `10000ms` | Refresco ligero del estado de sesión (usuario, consultorio y `isCalendarLinked`) para sincronizar el cliente si el token fue revocado en background. |
+| `POST` | `/api/auth/logout` | Header `Authorization: Bearer <token>` | `auth.user-logged-out` (`emit`) | *Asíncrono (`200`)* | Cierre de sesión con revocación en lista negra de Redis (`auth:blacklist:<sha256>`) con TTL dinámico y auditoría asíncrona hacia `procedures_queue`. |
 
 ### 5.2 Autorización Incremental y Resiliencia ante Revocación de Tokens
 1. **Login Silencioso Recurrente:** El frontend inicia con `prompt=select_account` y scopes básicos (`openid email profile`). Google autentica en 1 segundo sin repetir pantallas de consentimiento de Calendar.

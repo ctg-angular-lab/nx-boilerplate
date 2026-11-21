@@ -3,6 +3,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { of } from 'rxjs';
 import { AuthGatewayService } from './auth-gateway.service';
 import { JwtService } from './jwt.service';
+import { TokenBlacklistService } from './token-blacklist.service';
 import { CompleteRegistrationDto } from '@nx-boilerplate/shared-dtos';
 
 describe('AuthGatewayService', () => {
@@ -11,6 +12,12 @@ describe('AuthGatewayService', () => {
 
   const mockProceduresClient = {
     send: vi.fn(),
+    emit: vi.fn(),
+  };
+
+  const mockTokenBlacklistService = {
+    revokeToken: vi.fn().mockResolvedValue(undefined),
+    isTokenRevoked: vi.fn().mockResolvedValue(false),
   };
 
   beforeEach(async () => {
@@ -18,6 +25,10 @@ describe('AuthGatewayService', () => {
       providers: [
         AuthGatewayService,
         JwtService,
+        {
+          provide: TokenBlacklistService,
+          useValue: mockTokenBlacklistService,
+        },
         {
           provide: 'PROCEDURES_SERVICE',
           useValue: mockProceduresClient,
@@ -186,6 +197,39 @@ describe('AuthGatewayService', () => {
         'auth.get-session',
         { email: 'doctor@clinica.com' }
       );
+    });
+  });
+
+  describe('logout', () => {
+    it('debe revocar el token en TokenBlacklistService y emitir auth.user-logged-out si el token es válido', async () => {
+      const token = jwtService.sign(
+        { email: 'doctor@clinica.com', consultorioId: 'consultorio-001' },
+        { expiresInSeconds: 3600 }
+      );
+
+      const result = await service.logout(`Bearer ${token}`);
+
+      expect(result.message).toBe('Sesión cerrada exitosamente');
+      expect(mockTokenBlacklistService.revokeToken).toHaveBeenCalledWith(
+        token,
+        expect.any(Number)
+      );
+      expect(mockProceduresClient.emit).toHaveBeenCalledWith(
+        'auth.user-logged-out',
+        expect.objectContaining({
+          email: 'doctor@clinica.com',
+          consultorioId: 'consultorio-001',
+          loggedOutAt: expect.any(String),
+        })
+      );
+    });
+
+    it('debe responder exitosamente y de forma idempotente si no hay token o es inválido', async () => {
+      const resultEmpty = await service.logout(undefined);
+      expect(resultEmpty.message).toBe('Sesión cerrada exitosamente');
+
+      const resultInvalid = await service.logout('Bearer token-falso.invalido.123');
+      expect(resultInvalid.message).toBe('Sesión cerrada exitosamente');
     });
   });
 });

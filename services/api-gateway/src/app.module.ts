@@ -12,6 +12,7 @@ import { ClinicalRecordsController } from './controllers/clinical-records.contro
 import { AuthController } from './controllers/auth.controller';
 import { JwtService } from './services/jwt.service';
 import { AuthGatewayService } from './services/auth-gateway.service';
+import { TokenBlacklistService } from './services/token-blacklist.service';
 
 @Module({
   imports: [
@@ -70,6 +71,6 @@ import { AuthGatewayService } from './services/auth-gateway.service';
     ClinicalRecordsController,
     AuthController,
   ],
-  providers: [JwtService, AuthGatewayService],
+  providers: [JwtService, TokenBlacklistService, AuthGatewayService],
 })
 export class AppModule {}

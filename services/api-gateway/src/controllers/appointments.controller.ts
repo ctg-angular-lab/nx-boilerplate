@@ -7,6 +7,7 @@ import {
   Inject,
   Post,
   Query,
+  UseInterceptors,
 } from '@nestjs/common';
 import { ClientProxy } from '@nestjs/microservices';
 import {
@@ -20,8 +21,10 @@ import {
 } from '@nx-boilerplate/shared-dtos';
 import { firstValueFrom, timeout } from 'rxjs';
 import { getWeekWindow } from '@nx-boilerplate/utils';
+import { NoCacheInterceptor } from '../interceptors/no-cache.interceptor';
 
 @Controller('appointments')
+@UseInterceptors(NoCacheInterceptor)
 export class AppointmentsController {
   constructor(
     @Inject('SCHEDULING_SERVICE')

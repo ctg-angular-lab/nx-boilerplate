@@ -75,4 +75,15 @@ export class AuthController {
   ): Promise<{ user: IAuthUser; workspace: IAuthWorkspace }> {
     return this.authGatewayService.getSession(authorization);
   }
+
+  /**
+   * Cierre de sesión con revocación en lista negra de Redis y auditoría
+   */
+  @Post('logout')
+  @HttpCode(HttpStatus.OK)
+  async logout(
+    @Headers('authorization') authorization: string | undefined
+  ): Promise<{ message: string }> {
+    return this.authGatewayService.logout(authorization);
+  }
 }

@@ -58,6 +58,12 @@ export interface IGoogleTokenRevokedEvent {
   reason?: string;
 }
 
+export interface IUserLoggedOutEvent {
+  email: string;
+  consultorioId: string;
+  loggedOutAt: string;
+}
+
 export interface IReauthorizeCalendarRequest {
   code: string;
   redirectUri?: string;

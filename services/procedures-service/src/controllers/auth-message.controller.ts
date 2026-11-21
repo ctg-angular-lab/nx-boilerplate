@@ -1,13 +1,16 @@
-import { Controller, UsePipes, ValidationPipe } from '@nestjs/common';
+import { Controller, Logger, UsePipes, ValidationPipe } from '@nestjs/common';
 import { EventPattern, MessagePattern, Payload } from '@nestjs/microservices';
 import {
   CompleteRegistrationDto,
   GoogleTokenRevokedEventDto,
+  UserLoggedOutEventDto,
 } from '@nx-boilerplate/shared-dtos';
 import { ProceduresDomainService } from '@nx-boilerplate/backend/procedures-domain';
 
 @Controller()
 export class AuthMessageController {
+  private readonly logger = new Logger(AuthMessageController.name);
+
   constructor(
     private readonly proceduresDomainService: ProceduresDomainService
   ) {}
@@ -64,5 +67,20 @@ export class AuthMessageController {
   @MessagePattern('auth.get-session')
   async getSession(@Payload() payload: { email: string }) {
     return this.proceduresDomainService.getSession(payload.email);
+  }
+
+  /** Evento emitido por api-gateway al cerrar sesión para registro de auditoría */
+  @EventPattern('auth.user-logged-out')
+  @UsePipes(
+    new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+      transform: true,
+    })
+  )
+  async onUserLoggedOut(@Payload() dto: UserLoggedOutEventDto) {
+    this.logger.log(
+      `[AUDITORÍA LOGOUT] Usuario ${dto.email} cerró sesión en consultorio ${dto.consultorioId} a las ${dto.loggedOutAt}`
+    );
   }
 }
