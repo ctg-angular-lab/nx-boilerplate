@@ -1,4 +1,6 @@
-import { Injectable, computed, signal } from '@angular/core';
+import { Injectable, computed, signal, inject, DestroyRef } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Subject, fromEvent } from 'rxjs';
 import {
   IAuthSessionResponse,
   IAuthUser,
@@ -8,9 +10,18 @@ import {
 
 export const SESSION_STORAGE_KEY = 'nx_clinic_session';
 
+export interface IClearSessionOptions {
+  removeStorage?: boolean;
+}
+
 @Injectable({ providedIn: 'root' })
 export class SessionStateService {
+  readonly #destroyRef = inject(DestroyRef);
+
   readonly #session = signal<IAuthSessionResponse | null>(this.readSessionFromStorage());
+
+  readonly #loggedOut$ = new Subject<void>();
+  readonly loggedOut$ = this.#loggedOut$.asObservable();
 
   readonly session = this.#session.asReadonly();
   readonly currentUser = computed<IAuthUser | null>(() => this.#session()?.user ?? null);
@@ -38,6 +49,33 @@ export class SessionStateService {
     );
   });
 
+  constructor() {
+    if (typeof window !== 'undefined') {
+      fromEvent<StorageEvent>(window, 'storage')
+        .pipe(takeUntilDestroyed(this.#destroyRef))
+        .subscribe((event) => {
+          // Caso A: Cierre de sesión en otra pestaña o localStorage.clear()
+          if (
+            (event.key === SESSION_STORAGE_KEY && event.newValue === null) ||
+            event.key === null
+          ) {
+            if (this.#session() !== null) {
+              this.clearSession({ removeStorage: false });
+            }
+          }
+          // Caso B: Inicio de sesión o actualización en otra pestaña
+          else if (event.key === SESSION_STORAGE_KEY && event.newValue) {
+            try {
+              const updatedSession = JSON.parse(event.newValue) as IAuthSessionResponse;
+              this.#session.set(updatedSession);
+            } catch {
+              // Payload corrupto o no serializable, ignorar
+            }
+          }
+        });
+    }
+  }
+
   setSession(data: IAuthSessionResponse): void {
     try {
       localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(data));
@@ -63,13 +101,16 @@ export class SessionStateService {
     });
   }
 
-  clearSession(): void {
-    try {
-      localStorage.removeItem(SESSION_STORAGE_KEY);
-    } catch {
-      // Ignorar si el almacenamiento local está restringido
+  clearSession(options: IClearSessionOptions = { removeStorage: true }): void {
+    if (options.removeStorage !== false) {
+      try {
+        localStorage.removeItem(SESSION_STORAGE_KEY);
+      } catch {
+        // Ignorar si el almacenamiento local está restringido
+      }
     }
     this.#session.set(null);
+    this.#loggedOut$.next();
   }
 
   private readSessionFromStorage(): IAuthSessionResponse | null {

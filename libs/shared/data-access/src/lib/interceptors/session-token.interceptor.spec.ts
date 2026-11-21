@@ -95,4 +95,54 @@ describe('sessionTokenInterceptor', () => {
     expect(req.request.headers.get('X-Consultorio-Id')).toBe('consultorio-custom');
     req.flush({});
   });
+
+  it('debe cancelar peticiones clínicas ordinarias en vuelo cuando se invoca clearSession()', () => {
+    sessionState.setSession(mockSession);
+
+    let completed = false;
+    let nextCalled = false;
+
+    httpClient.get('/api/patients').subscribe({
+      next: () => {
+        nextCalled = true;
+      },
+      complete: () => {
+        completed = true;
+      },
+    });
+
+    const req = httpTesting.expectOne('/api/patients');
+    expect(req.cancelled).toBe(false);
+
+    // Disparar logout mientras la petición sigue pendiente
+    sessionState.clearSession();
+
+    expect(req.cancelled).toBe(true);
+    expect(nextCalled).toBe(false);
+    expect(completed).toBe(true);
+  });
+
+  it('NO debe cancelar peticiones hacia /auth/logout cuando se invoca clearSession()', () => {
+    sessionState.setSession(mockSession);
+
+    let responseReceived = false;
+
+    httpClient.post('/api/auth/logout', {}).subscribe({
+      next: () => {
+        responseReceived = true;
+      },
+    });
+
+    const req = httpTesting.expectOne('/api/auth/logout');
+    expect(req.cancelled).toBe(false);
+
+    // Disparar logout reactivo
+    sessionState.clearSession();
+
+    // La petición /auth/logout no debe ser abortada por takeUntil
+    expect(req.cancelled).toBe(false);
+
+    req.flush({ success: true });
+    expect(responseReceived).toBe(true);
+  });
 });

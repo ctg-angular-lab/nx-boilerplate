@@ -1,10 +1,12 @@
 import { HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
+import { takeUntil } from 'rxjs';
 import { SessionStateService } from '../services/session-state.service';
 
 /**
- * Interceptor funcional para la inyección automática del token de sesión
- * y del identificador de consultorio multi-tenant (X-Consultorio-Id).
+ * Interceptor funcional para la inyección automática del token de sesión,
+ * identificador de consultorio multi-tenant (X-Consultorio-Id), y cancelación
+ * automática de peticiones en vuelo ante el cierre de sesión (exceptuando /auth/logout).
  */
 export const sessionTokenInterceptor: HttpInterceptorFn = (req, next) => {
   const sessionState = inject(SessionStateService);
@@ -22,5 +24,11 @@ export const sessionTokenInterceptor: HttpInterceptorFn = (req, next) => {
   }
 
   const modifiedReq = req.clone({ headers });
-  return next(modifiedReq);
+
+  const isLogoutRequest = req.url.includes('/auth/logout');
+  if (isLogoutRequest) {
+    return next(modifiedReq);
+  }
+
+  return next(modifiedReq).pipe(takeUntil(sessionState.loggedOut$));
 };

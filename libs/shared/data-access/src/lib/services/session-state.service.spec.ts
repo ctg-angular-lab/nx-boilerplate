@@ -93,6 +93,11 @@ describe('SessionStateService', () => {
     service.setSession(mockSession);
     expect(service.isAuthenticated()).toBe(true);
 
+    let emitted = false;
+    service.loggedOut$.subscribe(() => {
+      emitted = true;
+    });
+
     service.clearSession();
 
     expect(service.session()).toBeNull();
@@ -100,6 +105,62 @@ describe('SessionStateService', () => {
     expect(service.consultorioId()).toBeNull();
     expect(service.isAuthenticated()).toBe(false);
     expect(localStorage.getItem(SESSION_STORAGE_KEY)).toBeNull();
+    expect(emitted).toBe(true);
+  });
+
+  it('debe limpiar las señales sin borrar localStorage cuando removeStorage es false', () => {
+    const service = TestBed.inject(SessionStateService);
+    service.setSession(mockSession);
+
+    let emitted = false;
+    service.loggedOut$.subscribe(() => {
+      emitted = true;
+    });
+
+    service.clearSession({ removeStorage: false });
+
+    expect(service.session()).toBeNull();
+    expect(service.isAuthenticated()).toBe(false);
+    expect(localStorage.getItem(SESSION_STORAGE_KEY)).not.toBeNull();
+    expect(emitted).toBe(true);
+  });
+
+  it('debe sincronizar el cierre de sesión al recibir un evento storage con newValue nulo', () => {
+    const service = TestBed.inject(SessionStateService);
+    service.setSession(mockSession);
+    expect(service.isAuthenticated()).toBe(true);
+
+    let emitted = false;
+    service.loggedOut$.subscribe(() => {
+      emitted = true;
+    });
+
+    // Simula StorageEvent emitido por otra pestaña al hacer logout
+    const storageEvent = new StorageEvent('storage', {
+      key: SESSION_STORAGE_KEY,
+      newValue: null,
+      oldValue: JSON.stringify(mockSession),
+    });
+    window.dispatchEvent(storageEvent);
+
+    expect(service.session()).toBeNull();
+    expect(service.isAuthenticated()).toBe(false);
+    expect(emitted).toBe(true);
+  });
+
+  it('debe rehidratar la sesión al recibir un evento storage con una nueva sesión iniciada en otra pestaña', () => {
+    const service = TestBed.inject(SessionStateService);
+    expect(service.isAuthenticated()).toBe(false);
+
+    const storageEvent = new StorageEvent('storage', {
+      key: SESSION_STORAGE_KEY,
+      newValue: JSON.stringify(mockSession),
+    });
+    window.dispatchEvent(storageEvent);
+
+    expect(service.isAuthenticated()).toBe(true);
+    expect(service.accessToken()).toBe('jwt-token-123');
+    expect(service.currentUser()?.email).toBe('dra.botero@gmail.com');
   });
 
   it('debe calcular needsCalendarRelink correctamente según rol y isCalendarLinked', () => {
