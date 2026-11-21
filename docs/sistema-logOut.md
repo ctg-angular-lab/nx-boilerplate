@@ -313,13 +313,15 @@ El sistema de LogOut cuenta con pruebas automatizadas en Vitest en todas sus cap
 | **TokenBlacklistService** | [`token-blacklist.service.spec.ts`](file:///Users/usuario/Desktop/nx-boilerplate/services/api-gateway/src/services/token-blacklist.service.spec.ts) | Cálculo de hash SHA-256, almacenamiento con TTL dinámico y tolerancia a desconexión de Redis. |
 | **Auth Controller** | [`auth.controller.spec.ts`](file:///Users/usuario/Desktop/nx-boilerplate/services/api-gateway/src/controllers/auth.controller.spec.ts) | Endpoint `POST /api/auth/logout`: extracción de Bearer, cálculo de TTL y emisión AMQP `auth.user-logged-out`. |
 | **NoCacheInterceptor** | [`no-cache.interceptor.spec.ts`](file:///Users/usuario/Desktop/nx-boilerplate/services/api-gateway/src/interceptors/no-cache.interceptor.spec.ts) | Inyección obligatoria de las 4 cabeceras HTTP anti-caché. |
+| **AuthErrorInterceptor** | [`auth-error.interceptor.spec.ts`](file:///Users/usuario/Desktop/nx-boilerplate/libs/shared/data-access/src/lib/interceptors/auth-error.interceptor.spec.ts) | Captura centralizada de 401, purga de estado y redirección automática a `/login`. |
+| **AuthGuard (Frontend)** | [`auth.guard.spec.ts`](file:///Users/usuario/Desktop/nx-boilerplate/libs/shared/data-access/src/lib/guards/auth.guard.spec.ts) | Protección declarativa de rutas en Angular Router mediante `UrlTree` hacia `/login`. |
 
 Comandos de verificación:
 ```bash
 # Ejecutar todas las pruebas del Gateway (37 pruebas pasando)
 npx vitest run --root services/api-gateway
 
-# Ejecutar pruebas del Host y capa de datos
+# Ejecutar pruebas del Host y capa de datos (36 pruebas pasando)
 npx vitest run --root app-shell
 npx vitest run --root libs/shared/data-access
 ```
@@ -328,6 +330,5 @@ npx vitest run --root libs/shared/data-access
 
 ## 7. Hoja de Ruta para Robustecimiento Futuro
 
-1. **Cancelación de Peticiones en Vuelo y Captura 401 en Interceptor:** Integrar `SessionStateService.loggedOut$` en un interceptor funcional que cancele peticiones pendientes y capture respuestas `401 Unauthorized` para redirigir a `/login`.
-2. **Canonicidad de `AuthGuard` en Angular Router:** Aplicar `canActivate: [authGuard]` en `app-shell/src/app/app.routes.ts` para interceptar la navegación hacia rutas directas (`/dashboard`, `/agendador-citas`, etc.) cuando `isAuthenticated()` sea falso.
-3. **Migración a Cookies `HttpOnly; Secure; SameSite=Strict`:** Evaluar la emisión de tokens mediante cookies seguras desde el Gateway para reducir la superficie de exposición ante ataques XSS en `localStorage`.
+1. **Migración a Cookies `HttpOnly; Secure; SameSite=Strict`:** Evaluar la emisión de tokens mediante cookies seguras desde el Gateway para reducir la superficie de exposición ante ataques XSS en `localStorage`.
+2. **Rotación Automática de Refresh Tokens en Cliente:** Implementar un mecanismo proactivo de renovación de token antes de la expiración para evitar desconexiones en sesiones prolongadas.
