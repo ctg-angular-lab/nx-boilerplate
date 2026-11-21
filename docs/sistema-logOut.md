@@ -218,8 +218,11 @@ El API Gateway expone el endpoint `POST /api/auth/logout` (`200 OK` idempotente)
 > [!WARNING]
 > Las siguientes áreas representan el estado de evolución actual del sistema y deben tenerse en cuenta para auditorías de seguridad y robustecimiento:
 
-1. **Persistencia de Validez del Token (Stateless Window):**
-   * Al no haber invalidación en servidor, el token sigue vivo 24 horas si no se implementa una lista de bloqueo.
+1. **Revocación Centralizada en Servidor (Implementado):**
+   * Endpoint `POST /api/auth/logout` en `services/api-gateway` conectado a Redis mediante `TokenBlacklistService`.
+   * El token JWT revocado se almacena hasheado (SHA-256) con su TTL remanente (`auth:blacklist:<hash>`).
+   * [`JwtAuthGuard`](file:///Users/usuario/Desktop/nx-boilerplate/services/api-gateway/src/guards/jwt-auth.guard.ts) intercepta peticiones a controladores clínicos (`PatientsController`, `ClinicalRecordsController`, `AppointmentsController`, `AppointmentConfirmationController`) y rechaza con `401 Unauthorized` si el token fue revocado o expiró.
+   * Notificación asíncrona de auditoría vía RabbitMQ hacia `procedures_queue` con patrón `auth.user-logged-out` (`UserLoggedOutEventDto`).
 2. **Sincronización Multi-Pestaña no Automatizada:**
    * Si el usuario tiene la aplicación abierta en la Pestaña A y en la Pestaña B, y presiona "Cerrar sesión" en la Pestaña A:
      * `localStorage.removeItem('nx_clinic_session')` se ejecuta.

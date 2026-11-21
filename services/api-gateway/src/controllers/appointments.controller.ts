@@ -7,6 +7,7 @@ import {
   Inject,
   Post,
   Query,
+  UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 import { ClientProxy } from '@nestjs/microservices';
@@ -22,8 +23,10 @@ import {
 import { firstValueFrom, timeout } from 'rxjs';
 import { getWeekWindow } from '@nx-boilerplate/utils';
 import { NoCacheInterceptor } from '../interceptors/no-cache.interceptor';
+import { JwtAuthGuard } from '../guards/jwt-auth.guard';
 
 @Controller('appointments')
+@UseGuards(JwtAuthGuard)
 @UseInterceptors(NoCacheInterceptor)
 export class AppointmentsController {
   constructor(

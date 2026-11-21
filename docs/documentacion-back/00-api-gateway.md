@@ -84,17 +84,30 @@ graph TD
 
 ---
 
-## 4. La Tríada de Seguridad y Estandarización en el Gateway
+## 4. Arquitectura de Seguridad, Guards e Interceptores en el Gateway
 
-Configurada globalmente en [`services/api-gateway/src/main.ts`](file:///Users/usuario/Desktop/nx-boilerplate/services/api-gateway/src/main.ts):
+El API Gateway implementa una capa multicapa de seguridad y estandarización de peticiones:
 
 1. **`ValidationPipe` (`whitelist: true`, `forbidNonWhitelisted: true`, `transform: true`):**
+   * Configurado globalmente en [`services/api-gateway/src/main.ts`](file:///Users/usuario/Desktop/nx-boilerplate/services/api-gateway/src/main.ts).
    * Rechaza automáticamente con `400 Bad Request` cualquier propiedad no declarada en el DTO de `@nx-boilerplate/shared-dtos`.
    * Transforma tipos primitivos en parámetros de ruta y query (ej. `?includeInactive=true` a booleano).
 2. **`TransformInterceptor` ([`transform.interceptor.ts`](file:///Users/usuario/Desktop/nx-boilerplate/services/api-gateway/src/interceptors/transform.interceptor.ts)):**
-   * Envuelve toda respuesta exitosa en el contrato [`IApiResponse<T>`](file:///Users/usuario/Desktop/nx-boilerplate/libs/shared/api-interfaces/src/lib/api-response.interface.ts): `{ success: true, statusCode, message, data, timestamp }`.
+   * Configurado globalmente. Envuelve toda respuesta exitosa en el contrato [`IApiResponse<T>`](file:///Users/usuario/Desktop/nx-boilerplate/libs/shared/api-interfaces/src/lib/api-response.interface.ts): `{ success: true, statusCode, message, data, timestamp }`.
 3. **`RpcExceptionFilter` ([`rpc-exception.filter.ts`](file:///Users/usuario/Desktop/nx-boilerplate/services/api-gateway/src/filters/rpc-exception.filter.ts)):**
-   * Intercepta errores provenientes de los microservicios RabbitMQ o `TimeoutError` de RxJS y devuelve respuestas HTTP controladas (`400`, `404`, `409`, `504 Gateway Timeout`) sin exponer trazas internas.
+   * Configurado globalmente. Intercepta errores provenientes de los microservicios RabbitMQ o `TimeoutError` de RxJS y devuelve respuestas HTTP controladas (`400`, `404`, `409`, `504 Gateway Timeout`) sin exponer trazas internas.
+4. **`JwtAuthGuard` ([`jwt-auth.guard.ts`](file:///Users/usuario/Desktop/nx-boilerplate/services/api-gateway/src/guards/jwt-auth.guard.ts)):**
+   * Guard de autenticación y verificación de revocación aplicado a controladores clínicos (`PatientsController`, `ClinicalRecordsController`, `AppointmentsController`, `AppointmentConfirmationController`).
+   * Valida la presencia de `Authorization: Bearer <token>`, verifica firma y expiración con `JwtService`, y comprueba en Redis vía `TokenBlacklistService` si el hash SHA-256 del token fue revocado en un logout previo.
+   * Asigna el payload verificado a `request.user`, garantizando que `@CurrentConsultorio()` resuelva el `consultorioId` de forma criptográfica y segura, blindando el sistema contra cabeceras manipulables.
+5. **`NoCacheInterceptor` ([`no-cache.interceptor.ts`](file:///Users/usuario/Desktop/nx-boilerplate/services/api-gateway/src/interceptors/no-cache.interceptor.ts)):**
+   * Interceptor aplicado a nivel de clase en todos los controladores clínicos sensibles.
+   * Inyecta obligatoriamente las cabeceras HTTP:
+     * `Cache-Control: no-store, no-cache, must-revalidate, proxy-revalidate`
+     * `Pragma: no-cache`
+     * `Expires: 0`
+     * `Surrogate-Control: no-store`
+   * Garantiza que historiales clínicos, expedientes de pacientes y citas no queden almacenados en cachés de proxies ni de navegadores.
 
 ---
 
