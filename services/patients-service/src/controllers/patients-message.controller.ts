@@ -13,8 +13,10 @@ export class PatientsMessageController {
   constructor(private readonly patientsDomainService: PatientsDomainService) {}
 
   @MessagePattern('patients.find-all')
-  async findAllPatients(): Promise<IPatientHistory[]> {
-    return this.patientsDomainService.findAllPatients();
+  async findAllPatients(
+    @Payload() payload?: { consultorioId?: string }
+  ): Promise<IPatientHistory[]> {
+    return this.patientsDomainService.findAllPatients(payload?.consultorioId);
   }
 
   @MessagePattern('patients.find-by-national-id')

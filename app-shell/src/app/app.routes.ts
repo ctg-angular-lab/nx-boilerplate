@@ -1,5 +1,6 @@
 import { Route } from '@angular/router';
 import { loadRemote } from '@module-federation/enhanced/runtime';
+import { authGuard } from '@nx-boilerplate/data-access';
 
 export const appRoutes: Route[] = [
   {
@@ -9,6 +10,7 @@ export const appRoutes: Route[] = [
   },
   {
     path: 'agendador-citas',
+    canActivate: [authGuard],
     loadChildren: () =>
       loadRemote<typeof import('agendador-citas/Routes')>(
         'agendador-citas/Routes'
@@ -16,6 +18,7 @@ export const appRoutes: Route[] = [
   },
   {
     path: 'dashboard',
+    canActivate: [authGuard],
     loadChildren: () =>
       loadRemote<typeof import('dashboard/Routes')>(
         'dashboard/Routes'
@@ -38,6 +41,7 @@ export const appRoutes: Route[] = [
   },
   {
     path: 'profesionales',
+    canActivate: [authGuard],
     loadChildren: () =>
       loadRemote<typeof import('lista-profesionales/Routes')>(
         'lista-profesionales/Routes'
@@ -49,6 +53,7 @@ export const appRoutes: Route[] = [
   },
   {
     path: 'procedimientos-medicos',
+    canActivate: [authGuard],
     loadChildren: () =>
       loadRemote<typeof import('procedimientos-medicos/Routes')>(
         'procedimientos-medicos/Routes'
@@ -56,6 +61,7 @@ export const appRoutes: Route[] = [
   },
   {
     path: 'historial-pacientes',
+    canActivate: [authGuard],
     loadChildren: () =>
       loadRemote<typeof import('historial-pacientes/Routes')>(
         'historial-pacientes/Routes'

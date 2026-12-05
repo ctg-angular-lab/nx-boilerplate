@@ -18,6 +18,7 @@ import {
   UpdateProfessionalDto,
   UpdateScheduleExceptionsDto,
 } from '@nx-boilerplate/shared-dtos';
+import { CurrentConsultorio } from '../decorators/current-consultorio.decorator';
 
 @Controller('doctors')
 export class DoctorsController {
@@ -28,17 +29,27 @@ export class DoctorsController {
 
   @Get()
   getAllDoctors(
-    @Query() query: GetDoctorsFilterDto
+    @Query() query: GetDoctorsFilterDto,
+    @CurrentConsultorio() consultorioId: string
   ): Observable<IActiveProfessional[]> {
     return this.proceduresClient
-      .send<IActiveProfessional[]>('doctors.get-all', query)
+      .send<IActiveProfessional[]>('doctors.get-all', {
+        ...query,
+        consultorioId,
+      })
       .pipe(timeout(5000));
   }
 
   @Post()
-  createDoctor(@Body() body: CreateProfessionalDto): Observable<unknown> {
+  createDoctor(
+    @Body() body: CreateProfessionalDto,
+    @CurrentConsultorio() consultorioId: string
+  ): Observable<unknown> {
     return this.proceduresClient
-      .send('doctors.create', body)
+      .send('doctors.create', {
+        ...body,
+        consultorioId,
+      })
       .pipe(timeout(5000));
   }
 

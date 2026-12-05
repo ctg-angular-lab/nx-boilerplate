@@ -138,13 +138,13 @@ describe('DashboardStateService', () => {
       expect(service.otherDoctors().length).toBe(4);
     });
 
-    it('debe usar fallback resiliente si el endpoint /doctors falla', () => {
+    it('debe dejar la lista de médicos vacía sin datos mockeados si el endpoint /doctors falla', () => {
       apiClientMock.get.mockReturnValue(throwError(() => new Error('Offline')));
 
       service.loadDoctors();
 
-      expect(service.doctors().length).toBeGreaterThan(0);
-      expect(service.activeDoctor()).toBeTruthy();
+      expect(service.doctors()).toEqual([]);
+      expect(service.activeDoctor()).toBeNull();
     });
   });
 

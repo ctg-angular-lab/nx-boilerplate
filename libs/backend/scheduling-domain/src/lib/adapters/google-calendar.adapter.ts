@@ -1,5 +1,7 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { RpcException } from '@nestjs/microservices';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
+import { ClientProxy, RpcException } from '@nestjs/microservices';
 import { google, calendar_v3 } from 'googleapis';
 import * as fs from 'fs';
 import {
@@ -9,13 +11,41 @@ import {
   ITimeSlot,
   ICreateAppointmentEvent,
 } from '../ports/calendar-provider.port';
+import {
+  DoctorCalendarTokenDocument,
+  DoctorCalendarTokenReadModel,
+} from '../schemas/doctor-calendar-token.read-model';
+import { GOOGLE_CALENDAR_EVENTS_SCOPE } from '@nx-boilerplate/api-interfaces';
+import { CalendarTokenDecryptUtil } from '../utils/calendar-token-decrypt.util';
+
+/** Token de inyección del cliente RMQ hacia procedures_queue (solo para emitir eventos) */
+export const PROCEDURES_EVENTS_CLIENT = 'PROCEDURES_EVENTS_CLIENT';
+
+/** Ventana de deduplicación de eventos de revocación por médico (ms) */
+const REVOCATION_DEDUPE_WINDOW_MS = 5 * 60 * 1000;
+
+interface IResolvedCalendarClient {
+  client: calendar_v3.Calendar;
+  /** true cuando se opera con el refresh token OAuth delegado del médico */
+  delegated: boolean;
+}
 
 @Injectable()
 export class GoogleCalendarAdapter implements ICalendarProvider {
   private readonly logger = new Logger(GoogleCalendarAdapter.name);
   private calendarClient!: calendar_v3.Calendar;
+  private readonly revocationEmittedAt = new Map<string, number>();
 
-  constructor() {
+  constructor(
+    @Optional()
+    @InjectModel(DoctorCalendarTokenReadModel.name)
+    private readonly doctorTokenModel?: Model<DoctorCalendarTokenDocument>,
+    @Optional()
+    private readonly decryptUtil?: CalendarTokenDecryptUtil,
+    @Optional()
+    @Inject(PROCEDURES_EVENTS_CLIENT)
+    private readonly proceduresClient?: ClientProxy
+  ) {
     this.initGoogleClient();
   }
 
@@ -35,9 +65,10 @@ export class GoogleCalendarAdapter implements ICalendarProvider {
       }
 
       if (!clientEmail || !privateKey) {
-        throw new Error(
-          'Faltan variables de autenticación de Google Calendar (GOOGLE_SERVICE_ACCOUNT_EMAIL / GOOGLE_PRIVATE_KEY o GOOGLE_APPLICATION_CREDENTIALS)'
+        this.logger.warn(
+          'Faltan variables de Service Account de Google Calendar. Se operará exclusivamente con tokens OAuth delegados.'
         );
+        return;
       }
 
       const normalizedPrivateKey = privateKey.replace(/\\n/g, '\n');
@@ -45,20 +76,108 @@ export class GoogleCalendarAdapter implements ICalendarProvider {
       const auth = new google.auth.JWT({
         email: clientEmail,
         key: normalizedPrivateKey,
-        scopes: ['https://www.googleapis.com/auth/calendar'],
+        scopes: [GOOGLE_CALENDAR_EVENTS_SCOPE],
       });
 
       this.calendarClient = google.calendar({ version: 'v3', auth });
       this.logger.log('Cliente Google Calendar v3 inicializado exitosamente');
     } catch (error) {
       this.logger.error(`Error al inicializar cliente de Google Calendar: ${(error as Error).message}`);
-      throw new RpcException(`Error de autenticación con Google Calendar: ${(error as Error).message}`);
+    }
+  }
+
+  /**
+   * Resuelve el cliente de Google Calendar para el médico especificado:
+   * 1. Si el médico tiene token OAuth delegado en auth-users, lo descifra y opera con sus permisos.
+   * 2. Si no, recurre al cliente de Service Account corporativo por defecto.
+   */
+  private async getCalendarClient(doctorEmail: string): Promise<IResolvedCalendarClient> {
+    if (this.doctorTokenModel && this.decryptUtil) {
+      try {
+        const doctorDoc = await this.doctorTokenModel
+          .findOne({ email: doctorEmail.toLowerCase().trim() })
+          .exec();
+
+        if (
+          doctorDoc &&
+          doctorDoc.isCalendarLinked &&
+          doctorDoc.encryptedRefreshToken
+        ) {
+          const decryptedToken = this.decryptUtil.decrypt(
+            doctorDoc.encryptedRefreshToken
+          );
+
+          if (decryptedToken) {
+            const oauth2Client = new google.auth.OAuth2(
+              process.env['GOOGLE_CLIENT_ID'] || '',
+              process.env['GOOGLE_CLIENT_SECRET'] || ''
+            );
+            oauth2Client.setCredentials({ refresh_token: decryptedToken });
+            return { client: google.calendar({ version: 'v3', auth: oauth2Client }), delegated: true };
+          }
+        }
+      } catch (err) {
+        this.logger.warn(
+          `No se pudo resolver el token delegado para ${doctorEmail}, usando fallback corporativo: ${
+            (err as Error).message
+          }`
+        );
+      }
+    }
+
+    if (!this.calendarClient) {
+      throw new RpcException(
+        `No hay credenciales válidas (OAuth delegado ni Service Account) para acceder al calendario de ${doctorEmail}`
+      );
+    }
+
+    return { client: this.calendarClient, delegated: false };
+  }
+
+  /** Detecta que Google rechazó el refresh token (revocado, expirado o inválido) */
+  private isRevokedTokenError(error: unknown): boolean {
+    const err = error as {
+      message?: string;
+      response?: { data?: { error?: string } };
+    };
+    return (
+      err?.response?.data?.error === 'invalid_grant' ||
+      (typeof err?.message === 'string' && err.message.includes('invalid_grant'))
+    );
+  }
+
+  /**
+   * Notifica por RabbitMQ (fire-and-forget) que el token del médico fue revocado.
+   * scheduling-service NO escribe en auth-users: procedures-service es el único dueño.
+   */
+  private notifyTokenRevoked(doctorEmail: string): void {
+    const email = doctorEmail.toLowerCase().trim();
+    const now = Date.now();
+    const last = this.revocationEmittedAt.get(email);
+    if (last && now - last < REVOCATION_DEDUPE_WINDOW_MS) {
+      return;
+    }
+    this.revocationEmittedAt.set(email, now);
+
+    try {
+      this.proceduresClient
+        ?.emit('google.token.revoked', { email, reason: 'invalid_grant' })
+        .subscribe({
+          error: (e: Error) =>
+            this.logger.error(`No se pudo emitir google.token.revoked: ${e.message}`),
+        });
+      this.logger.warn(`Token de Google revocado para ${email}; evento emitido.`);
+    } catch (e) {
+      this.logger.error(`No se pudo emitir google.token.revoked: ${(e as Error).message}`);
     }
   }
 
   async getEventsInRange(doctorEmail: string, fromDate: Date, toDate: Date): Promise<ICalendarEventItem[]> {
+    let delegated = false;
     try {
-      const response = await this.calendarClient.events.list({
+      const resolved = await this.getCalendarClient(doctorEmail);
+      delegated = resolved.delegated;
+      const response = await resolved.client.events.list({
         calendarId: doctorEmail,
         timeMin: fromDate.toISOString(),
         timeMax: toDate.toISOString(),
@@ -115,6 +234,9 @@ export class GoogleCalendarAdapter implements ICalendarProvider {
 
       return validEvents;
     } catch (error) {
+      if (delegated && this.isRevokedTokenError(error)) {
+        this.notifyTokenRevoked(doctorEmail);
+      }
       this.logger.warn(
         `Error al obtener eventos de Google Calendar para ${doctorEmail}: ${(error as Error).message}`
       );
@@ -140,7 +262,8 @@ export class GoogleCalendarAdapter implements ICalendarProvider {
     }
   }
 
-  async createEvent(eventData: ICreateAppointmentEvent): Promise<string> {
+  async createEvent(eventData: ICreateAppointmentEvent): Promise<string | null> {
+    let delegated = false;
     try {
       const descriptionLines = [
         `Procedimiento: ${eventData.procedureName}`,
@@ -151,7 +274,9 @@ export class GoogleCalendarAdapter implements ICalendarProvider {
         `Notas: ${eventData.notes || 'Ninguna'}`,
       ];
 
-      const response = await this.calendarClient.events.insert({
+      const resolved = await this.getCalendarClient(eventData.doctorEmail);
+      delegated = resolved.delegated;
+      const response = await resolved.client.events.insert({
         calendarId: eventData.doctorEmail,
         sendUpdates: 'none',
         requestBody: {
@@ -194,6 +319,11 @@ export class GoogleCalendarAdapter implements ICalendarProvider {
       this.logger.log(`Evento creado en Google Calendar con ID: ${response.data.id}`);
       return response.data.id;
     } catch (error) {
+      if (delegated && this.isRevokedTokenError(error)) {
+        // Modo degradado: la cita se agenda sin sincronizar con Google Calendar
+        this.notifyTokenRevoked(eventData.doctorEmail);
+        return null;
+      }
       this.logger.error(`Error al insertar evento en Google Calendar: ${(error as Error).message}`);
       throw new RpcException(`Error al crear cita en Google Calendar: ${(error as Error).message}`);
     }
@@ -204,12 +334,15 @@ export class GoogleCalendarAdapter implements ICalendarProvider {
     eventId: string,
     status: 'CONFIRMED' | 'CANCELLED'
   ): Promise<void> {
+    let delegated = false;
     try {
       const isConfirmed = status === 'CONFIRMED';
       const colorId = isConfirmed ? '10' : '11';
       const eventStatus = isConfirmed ? 'confirmed' : 'cancelled';
 
-      await this.calendarClient.events.patch({
+      const resolved = await this.getCalendarClient(doctorEmail);
+      delegated = resolved.delegated;
+      await resolved.client.events.patch({
         calendarId: doctorEmail,
         eventId,
         sendUpdates: 'none',
@@ -223,6 +356,10 @@ export class GoogleCalendarAdapter implements ICalendarProvider {
         `Evento de Google Calendar ${eventId} actualizado a status=${eventStatus}, colorId=${colorId}`
       );
     } catch (error) {
+      if (delegated && this.isRevokedTokenError(error)) {
+        this.notifyTokenRevoked(doctorEmail);
+        return;
+      }
       this.logger.error(
         `Error al actualizar evento ${eventId} en Google Calendar: ${(error as Error).message}`
       );

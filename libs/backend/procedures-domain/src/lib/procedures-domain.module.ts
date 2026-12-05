@@ -8,9 +8,11 @@ import {
 import { AreaCode, AreaCodeSchema } from './schemas/area-code.schema';
 import { Counter, CounterSchema } from './schemas/counter.schema';
 import { Category, CategorySchema } from './schemas/category.schema';
+import { AuthUser, AuthUserSchema } from './schemas/auth-user.schema';
 import { ProceduresRepository } from './repositories/procedures.repository';
 import { ProceduresSeeder } from './seeders/procedures.seeder';
 import { ProceduresDomainService } from './services/procedures-domain.service';
+import { TokenEncryptionUtil } from './utils/token-encryption.util';
 
 @Module({
   imports: [
@@ -20,14 +22,16 @@ import { ProceduresDomainService } from './services/procedures-domain.service';
       { name: AreaCode.name, schema: AreaCodeSchema },
       { name: Counter.name, schema: CounterSchema },
       { name: Category.name, schema: CategorySchema },
+      { name: AuthUser.name, schema: AuthUserSchema },
     ]),
   ],
   providers: [
     ProceduresRepository,
     ProceduresSeeder,
     ProceduresDomainService,
+    TokenEncryptionUtil,
   ],
-  exports: [ProceduresDomainService, ProceduresRepository],
+  exports: [ProceduresDomainService, ProceduresRepository, TokenEncryptionUtil],
 })
 export class ProceduresDomainModule {}
 

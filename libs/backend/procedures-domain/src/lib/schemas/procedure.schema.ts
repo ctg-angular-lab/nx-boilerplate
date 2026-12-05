@@ -36,7 +36,10 @@ export const ProcedureLaboratorySchema =
 
 @Schema({ collection: 'procedimientosMedicos', timestamps: true })
 export class Procedure implements IProcedure {
-  @Prop({ required: true, unique: true, index: true })
+  @Prop({ required: true, index: true, default: 'consultorio-default' })
+  consultorioId!: string;
+
+  @Prop({ required: true, index: true })
   idProcedimiento!: string;
 
   @Prop({ required: true })
@@ -62,3 +65,5 @@ export class Procedure implements IProcedure {
 }
 
 export const ProcedureSchema = SchemaFactory.createForClass(Procedure);
+
+ProcedureSchema.index({ consultorioId: 1, idProcedimiento: 1 }, { unique: true });

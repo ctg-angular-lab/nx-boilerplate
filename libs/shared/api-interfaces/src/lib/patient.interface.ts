@@ -45,6 +45,7 @@ export interface IPatientHistory {
   ultimoMedicoTratante?: string;
   /** Cédula profesional del médico de la historia médica COMPLETADA más reciente */
   ultimoMedicoTratanteCedula?: string;
+  consultorioId?: string;
   createdAt?: string | Date | { $date: string };
   updatedAt?: string | Date | { $date: string };
 }
@@ -71,6 +72,7 @@ export interface ICreatePatientRequest {
   persona_responsable?: IPatientResponsible;
   ultimosProcedimientos?: IProcedureItem[];
   recomendaciones?: string;
+  consultorioId?: string;
 }
 
 export interface IUpdatePatientRequest {
@@ -92,6 +94,7 @@ export interface IUpdatePatientRequest {
   persona_responsable?: IPatientResponsible;
   ultimosProcedimientos?: IProcedureItem[];
   recomendaciones?: string;
+  consultorioId?: string;
 }
 
 export type { IAreaCode } from './area-code.interface';

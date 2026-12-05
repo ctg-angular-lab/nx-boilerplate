@@ -6,6 +6,8 @@ export * from './lib/adapters/mock-calendar.adapter';
 export * from './lib/adapters/mongo-professional-schedule.adapter';
 export * from './lib/schemas/appointment.schema';
 export * from './lib/schemas/professional-schedule.read-model';
+export * from './lib/schemas/doctor-calendar-token.read-model';
+export * from './lib/utils/calendar-token-decrypt.util';
 export * from './lib/repositories/appointment.repository';
 export * from './lib/services/work-schedule.service';
 export * from './lib/services/availability.service';

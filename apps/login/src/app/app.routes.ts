@@ -6,4 +6,9 @@ export const appRoutes: Route[] = [
     loadChildren: () =>
       import('./remote-entry/entry.routes').then((m) => m.remoteRoutes),
   },
+  {
+    path: 'login',
+    loadChildren: () =>
+      import('./remote-entry/entry.routes').then((m) => m.remoteRoutes),
+  },
 ];

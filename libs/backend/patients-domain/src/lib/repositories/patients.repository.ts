@@ -95,9 +95,21 @@ export class PatientsRepository implements OnModuleInit {
   /**
    * Consulta todos los pacientes registrados en la colección 'patients'.
    */
-  async findAll(): Promise<IPatientHistory[]> {
+  async findAll(consultorioId?: string): Promise<IPatientHistory[]> {
+    const filter: Record<string, unknown> = {};
+    if (consultorioId) {
+      if (consultorioId === 'consultorio-default') {
+        filter['$or'] = [
+          { consultorioId: 'consultorio-default' },
+          { consultorioId: { $exists: false } },
+        ];
+      } else {
+        filter['consultorioId'] = consultorioId;
+      }
+    }
+
     const docs = await this.patientModel
-      .find()
+      .find(filter)
       .sort({ createdAt: -1 })
       .select('-__v')
       .lean<any[]>()
@@ -155,6 +167,7 @@ export class PatientsRepository implements OnModuleInit {
    */
   async create(patientData: ICreatePatientRequest): Promise<IPatientHistory> {
     const createdPatient = new this.patientModel({
+      consultorioId: patientData.consultorioId || 'consultorio-default',
       cedula: patientData.cedula,
       tipo_documento: patientData.tipo_documento ?? 'CC',
       nombre: patientData.nombre,

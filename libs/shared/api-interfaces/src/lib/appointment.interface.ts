@@ -73,6 +73,7 @@ export interface ICreateAppointmentBody {
   startTime: string;
   endTime: string;
   notes?: string;
+  consultorioId?: string;
 }
 
 export interface ICreateAppointmentRequest {
@@ -128,6 +129,7 @@ export interface IAppointmentDashboard {
   googleCalendarEventId?: string;
   notes?: string;
   contactCount: number;
+  consultorioId?: string;
 }
 
 export interface IGetDailyAppointmentsRequest {

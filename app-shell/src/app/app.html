@@ -9,7 +9,7 @@
     class="shell-sidenav">
     
     <mat-toolbar color="primary" class="shell-sidenav-header">
-      <span class="shell-brand">Dras Botero</span>
+      <span class="shell-brand">{{ currentWorkspace()?.nombre_consultorio || 'Dras Botero' }}</span>
       <div class="separador"></div>
     </mat-toolbar>
     
@@ -55,10 +55,28 @@
         <span class="toolbar-title">Panel de Control Principal</span>
       </div>
       
-      <!-- Agrupación Derecha: Perfil de Usuario -->
+      <!-- Agrupación Derecha: Perfil de Usuario o Botón Login -->
       <div class="toolbar-user-group">
-          <mat-icon>account_circle</mat-icon>
-          <span class="user-name">Usuario Admin</span>
+        @if (isAuthenticated()) {
+          @if (needsCalendarRelink()) {
+            <button mat-stroked-button class="login-action-btn" (click)="relinkCalendar()">
+              <mat-icon>event_busy</mat-icon>
+              <span>Calendario desvinculado</span>
+            </button>
+          }
+          <div class="user-info">
+            <span class="workspace-badge">{{ currentWorkspace()?.consultorioId }}</span>
+            <span class="user-name">{{ currentUser()?.nombre_completo || currentUser()?.email }}</span>
+          </div>
+          <button mat-icon-button (click)="logout()" [disabled]="isLoggingOut()" title="Cerrar sesión" aria-label="Cerrar sesión">
+            <mat-icon>logout</mat-icon>
+          </button>
+        } @else {
+          <a mat-stroked-button routerLink="/login" class="login-action-btn">
+            <mat-icon>login</mat-icon>
+            <span>Iniciar Sesión</span>
+          </a>
+        }
       </div>
     </mat-toolbar>
 

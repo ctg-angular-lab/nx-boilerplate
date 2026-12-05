@@ -54,8 +54,9 @@ export interface ICalendarProvider {
 
   /**
    * Registra una cita en el calendario del médico y retorna el ID del evento creado.
+   * Retorna null en modo degradado (token de Google revocado): la cita se guarda sin sincronizar.
    */
-  createEvent(eventData: ICreateAppointmentEvent): Promise<string>;
+  createEvent(eventData: ICreateAppointmentEvent): Promise<string | null>;
 
   /**
    * Actualiza el estado y color de un evento en Google Calendar.

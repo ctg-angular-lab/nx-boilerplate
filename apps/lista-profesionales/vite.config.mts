@@ -7,6 +7,11 @@ export default defineConfig(() => ({
   root: __dirname,
   cacheDir: '../../node_modules/.vite/apps/lista-profesionales',
   plugins: [angular(), nxViteTsPaths()],
+  server: {
+    fs: {
+      allow: ['../..'],
+    },
+  },
   test: {
     name: 'lista-profesionales',
     watch: false,

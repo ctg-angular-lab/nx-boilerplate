@@ -22,6 +22,7 @@ import {
   UpdateProcedureDto,
 } from '@nx-boilerplate/shared-dtos';
 import { Observable, timeout } from 'rxjs';
+import { CurrentConsultorio } from '../decorators/current-consultorio.decorator';
 
 @Controller('procedures')
 export class ProceduresController {
@@ -33,6 +34,7 @@ export class ProceduresController {
   @Get()
   getProcedures(
     @Query() query: FilterProceduresQueryDto,
+    @CurrentConsultorio() consultorioId: string,
   ): Observable<IProcedure[]> {
     if (query?.doctorCedula) {
       return this.proceduresClient
@@ -45,6 +47,7 @@ export class ProceduresController {
     return this.proceduresClient
       .send<IProcedure[]>('procedures.get-all', {
         includeInactive: query?.includeInactive,
+        consultorioId,
       })
       .pipe(timeout(5000));
   }
@@ -52,9 +55,13 @@ export class ProceduresController {
   @Post()
   createProcedure(
     @Body() payload: CreateProcedureDto,
+    @CurrentConsultorio() consultorioId: string,
   ): Observable<IProcedure> {
     return this.proceduresClient
-      .send<IProcedure>('procedures.create', payload)
+      .send<IProcedure>('procedures.create', {
+        ...payload,
+        consultorioId,
+      })
       .pipe(timeout(5000));
   }
 

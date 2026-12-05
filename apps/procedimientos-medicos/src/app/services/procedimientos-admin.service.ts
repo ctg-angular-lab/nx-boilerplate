@@ -1,5 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal, DestroyRef } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Observable, catchError, defer, finalize, map, of, tap } from 'rxjs';
 import {
   IActiveProfessional,
@@ -7,7 +8,7 @@ import {
   IProcedure,
   IUpdateProcedureRequest,
 } from '@nx-boilerplate/api-interfaces';
-import { ApiClientService } from '@nx-boilerplate/data-access';
+import { ApiClientService, SessionStateService } from '@nx-boilerplate/data-access';
 import {
   PROCEDIMIENTOS_TABS,
   ProcedimientosTabId,
@@ -18,6 +19,14 @@ import {
 })
 export class ProcedimientosAdminService {
   private readonly apiClient = inject(ApiClientService);
+  private readonly sessionState = inject(SessionStateService);
+  private readonly destroyRef = inject(DestroyRef);
+
+  constructor() {
+    this.sessionState.loggedOut$
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.resetState());
+  }
 
   // --- Estado del catálogo ---
   readonly #allProcedimientos = signal<IProcedure[]>([]);
@@ -285,5 +294,20 @@ export class ProcedimientosAdminService {
       if (typeof message === 'string' && message.trim()) return message;
     }
     return fallback;
+  }
+
+  /**
+   * Restablece el catálogo de procedimientos y estados de edición ante el cierre de sesión.
+   */
+  public resetState(): void {
+    this.#allProcedimientos.set([]);
+    this.#editingProcedure.set(null);
+    this.#isRestoringInactive.set(false);
+    this.#doctors.set([]);
+    this.#error.set(null);
+    this.#saveError.set(null);
+    this.#isLoading.set(false);
+    this.#isSaving.set(false);
+    this.#activeTab.set(PROCEDIMIENTOS_TABS.LIST);
   }
 }

@@ -8,7 +8,7 @@ import {
   IProcedure,
   IUpdateProcedureRequest,
 } from '@nx-boilerplate/api-interfaces';
-import { ApiClientService } from '@nx-boilerplate/data-access';
+import { ApiClientService, SessionStateService } from '@nx-boilerplate/data-access';
 import { PROCEDIMIENTOS_TABS } from '../models/procedimientos-nav.models';
 import { ProcedimientosAdminService } from './procedimientos-admin.service';
 
@@ -319,6 +319,26 @@ describe('ProcedimientosAdminService', () => {
     it('resolveDoctorNames debe retornar arreglo vacío si recibe undefined o vacío', () => {
       expect(service.resolveDoctorNames(undefined)).toEqual([]);
       expect(service.resolveDoctorNames([])).toEqual([]);
+    });
+
+    it('debe limpiar los procedimientos y restablecer la pestaña a LIST al emitir loggedOut$', () => {
+      const sessionState = TestBed.inject(SessionStateService);
+      const proc = buildProcedure('PROC-1', 'Botox');
+
+      apiClient.get.mockReturnValue(of(ok([proc])));
+      service.loadProcedimientos();
+      service.goToEdit(proc);
+
+      expect(service.allProcedimientos().length).toBe(1);
+      expect(service.editingProcedure()).toEqual(proc);
+      expect(service.activeTab()).toBe(PROCEDIMIENTOS_TABS.FORM);
+
+      sessionState.clearSession();
+
+      expect(service.allProcedimientos()).toEqual([]);
+      expect(service.editingProcedure()).toBeNull();
+      expect(service.doctors()).toEqual([]);
+      expect(service.activeTab()).toBe(PROCEDIMIENTOS_TABS.LIST);
     });
   });
 });

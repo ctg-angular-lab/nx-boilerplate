@@ -18,8 +18,8 @@ export class PatientsDomainService {
     private readonly professionalNamesRepository: ProfessionalNamesRepository
   ) {}
 
-  async findAllPatients(): Promise<IPatientHistory[]> {
-    return this.patientsRepository.findAll();
+  async findAllPatients(consultorioId?: string): Promise<IPatientHistory[]> {
+    return this.patientsRepository.findAll(consultorioId);
   }
 
   /**

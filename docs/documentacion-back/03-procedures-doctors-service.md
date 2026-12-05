@@ -4,8 +4,8 @@
 > * **Microservicio Ejecutable:** `services/procedures-service` (`["scope:backend", "type:service"]`)  
 > * **Librería de Dominio:** `libs/backend/procedures-domain` (`["scope:backend", "type:domain-lib"]`)  
 > * **Cola RabbitMQ:** `procedures_queue` (`Transport.RMQ`)  
-> * **Colecciones MongoDB Atlas:** `procedures`, `active_professionals` (`profesionalesActivos`), `categoriaMedica`, `area_codes`, `counters`  
-> * **Nexo Padre:** [Volver a `00-api-gateway.md`](./00-api-gateway.md)
+> * **Colecciones MongoDB Atlas:** `procedures`, `active_professionals` (`profesionalesActivos`), `categoriaMedica`, `area_codes`, `counters`, `auth-users`  
+> * **Nexo Padre:** [Volver a `00-api-gateway.md`](./00-api-gateway.md) | **Autenticación y Multi-Tenancy:** [`04-auth-sesion-multi-tenant.md`](./04-auth-sesion-multi-tenant.md)
 
 ---
 
@@ -20,6 +20,8 @@ Este dominio administra los catálogos maestros que alimentan tanto la operació
    * Administra el perfil de los médicos tratantes (`cedula`, `nombres`, `apellidos`, `email`, `profesion`), los códigos de procedimientos que están habilitados para realizar (`procedimientosRelacionados`), su jornada laboral base (`horarioTrabajo`) y sus excepciones puntuales (`horariosExcepcionales` de tipo `EXTRA_SHIFT` o `DAY_OFF`).
 3. **Catálogo Internacional de Indicativos Telefónicos (`area_codes`):**
    * Provee los prefijos telefónicos internacionales (`+57`, `+1`, `+34`, etc.), banderas y expresiones regulares de validación para los formularios de contacto de pacientes.
+4. **Usuarios, Sesión y Consultorios (`auth-users`):**
+   * Este dominio aloja también la colección `auth-users`, el registro transaccional (`completeRegistration`) y el intercambio de Google OAuth (`googleExchange`). Se mantienen en la misma librería para compartir la conexión Mongoose y poder ejecutar **transacciones ACID** sobre `auth-users` + `profesionalesActivos` + `counters`. Detalle completo en [`04-auth-sesion-multi-tenant.md`](./04-auth-sesion-multi-tenant.md).
 
 ---
 
@@ -75,6 +77,7 @@ graph TD
 ## 3. Modelo de Persistencia en MongoDB Atlas
 
 ### 3.1 Colección `procedures` ([`procedure.schema.ts`](file:///Users/usuario/Desktop/nx-boilerplate/libs/backend/procedures-domain/src/lib/schemas/procedure.schema.ts))
+* `consultorioId`: Consultorio propietario (`required`, `index`, `default: 'consultorio-default'`). El índice único global de `idProcedimiento` se reemplazó por el **índice compuesto único `{ consultorioId: 1, idProcedimiento: 1 }`**.
 * `idProcedimiento`: Identificador único de negocio (`PROC-001`, `PROC-002`, etc.), generado atómicamente mediante la colección `counters`.
 * `nombreProcedimiento`: Nombre comercial/clínico del tratamiento (ej. `"Toxina Botulínica"`, `"Ácido Hialurónico"`).
 * `valorStandar`: Costo base en COP.
@@ -83,7 +86,8 @@ graph TD
 * `isActive`: Booleano (`default: true`) para control de estado activo/inactivo.
 
 ### 3.2 Colección `profesionalesActivos` ([`active-professional.schema.ts`](file:///Users/usuario/Desktop/nx-boilerplate/libs/backend/procedures-domain/src/lib/schemas/active-professional.schema.ts))
-* `cedula`: Documento de identidad único del profesional (`unique: true`).
+* `consultorioId`: Consultorio propietario (`required`, `index`, `default: 'consultorio-default'`).
+* `cedula`: Documento de identidad del profesional, único **por consultorio** mediante el índice compuesto `{ consultorioId: 1, cedula: 1 }` (`unique: true`).
 * `nombres`, `apellidos`, `email`, `profesion`.
 * `specialtyCategory` (`ProfessionalSpecialtyCategorySchema`): Objeto `{ categoryId: string, name: string, slug: string }` que referencia de forma desnormalizada la categoría médica oficial del especialista.
 * `actoAdministrativo`: Cadena de texto opcional (`trim: true`) que almacena el acto administrativo, resolución de habilitación o registro normativo del profesional.
@@ -107,8 +111,11 @@ graph TD
 * **Auto-Seeding e Idempotencia ([`procedures.seeder.ts`](file:///Users/usuario/Desktop/nx-boilerplate/libs/backend/procedures-domain/src/lib/seeders/procedures.seeder.ts)):** Durante el arranque (`OnApplicationBootstrap`), el seeder verifica si la colección está vacía o si requiere migración desde esquemas legacy, insertando automáticamente las categorías iniciales.
 
 ### 3.4 Colecciones `counters` ([`counter.schema.ts`](file:///Users/usuario/Desktop/nx-boilerplate/libs/backend/procedures-domain/src/lib/schemas/counter.schema.ts)) y `area_codes` ([`area-code.schema.ts`](file:///Users/usuario/Desktop/nx-boilerplate/libs/backend/procedures-domain/src/lib/schemas/area-code.schema.ts))
-* `counters`: Mantiene secuencias numéricas atómicas (`findOneAndUpdate` con `$inc: { seq: 1 }`) para garantizar que nunca se repita un código `PROC-XXX` ni un ID de laboratorio `LAB-XXX`.
+* `counters`: Mantiene secuencias numéricas atómicas (`findOneAndUpdate` con `$inc: { seq: 1 }`) para garantizar que nunca se repita un código `PROC-XXX` ni un ID de laboratorio `LAB-XXX`. También almacena la secuencia `consultorioId` (`consultorio-001`, `consultorio-002`, ...).
 * `area_codes`: Almacena `{ country, code, iso, flag, pattern, placeholder }` para validación internacional de teléfonos.
+
+### 3.5 Colección `auth-users` ([`auth-user.schema.ts`](file:///Users/usuario/Desktop/nx-boilerplate/libs/backend/procedures-domain/src/lib/schemas/auth-user.schema.ts))
+* Usuarios autenticados con Google (`email` único, `consultorioId`, `rol`, `status`, `isCalendarLinked` y `encryptedRefreshToken` con `select: false`). Documentada en detalle en [`04-auth-sesion-multi-tenant.md`](./04-auth-sesion-multi-tenant.md#3-modelo-de-persistencia).
 
 ---
 
@@ -133,14 +140,14 @@ Archivo: [`procedures-domain.service.ts`](file:///Users/usuario/Desktop/nx-boile
 ### [`ProceduresMessageController`](file:///Users/usuario/Desktop/nx-boilerplate/services/procedures-service/src/controllers/procedures-message.controller.ts)
 | Tipo | Patrón | Payload DTO | Método de Dominio |
 |---|---|---|---|
-| `@MessagePattern` | `procedures.get-all` | `GetProceduresMessageDto` | `getAll(includeInactive)` |
+| `@MessagePattern` | `procedures.get-all` | `GetProceduresMessageDto` | `getAll(includeInactive, consultorioId)` |
 | `@MessagePattern` | `procedures.find-by-id` | `FindProcedureByIdDto` | `getById(idProcedimiento)` |
 | `@MessagePattern` | `procedures.find-by-doctor` | `FindProceduresByDoctorDto` | `getByDoctor(doctorCedula)` |
 | `@MessagePattern` | `procedures.get-doctors-by-procedure` | `FindProcedureByIdDto` | `getDoctorsByProcedureId(idProcedimiento)` |
 | `@MessagePattern` | `procedures.create` | `CreateProcedureDto` | `createProcedure(payload)` |
 | `@MessagePattern` | `procedures.update` | `UpdateProcedureMessageDto` | `updateProcedure(idProcedimiento, data)` |
 | `@MessagePattern` | `procedures.soft-delete` | `FindProcedureByIdDto` | `softDeleteProcedure(idProcedimiento)` |
-| `@MessagePattern` | `doctors.get-all` | `GetDoctorsFilterDto` | `findAllDoctors(filter)` (con filtro `categorySlug`) |
+| `@MessagePattern` | `doctors.get-all` | `GetDoctorsFilterDto` | `findAllDoctors(filter)` (con filtros `categorySlug` y `consultorioId`) |
 | `@MessagePattern` | `categories.get-all` | — | `getAllCategories(onlyActive = true)` |
 | `@MessagePattern` | `area-codes.get-all` | — | `getAllAreaCodes()` |
 
@@ -151,6 +158,12 @@ Archivo: [`procedures-domain.service.ts`](file:///Users/usuario/Desktop/nx-boile
 | `@MessagePattern` | `doctors.update` | `UpdateDoctorMessageDto` | `updateProfessional(cedula, data)` |
 | `@MessagePattern` | `doctors.update-schedule` | `UpdateDoctorScheduleMessageDto` | `updateScheduleExceptions(cedula, exceptions)` |
 | `@MessagePattern` | `doctors.soft-delete` | `DoctorCedulaPayloadDto` | `softDeleteProfessional(cedula)` |
+
+### [`AuthMessageController`](file:///Users/usuario/Desktop/nx-boilerplate/services/procedures-service/src/controllers/auth-message.controller.ts)
+| Tipo | Patrón | Payload | Método de Dominio |
+|---|---|---|---|
+| `@MessagePattern` | `auth.google-exchange` | `{ email, given_name, family_name, picture?, refreshToken? }` | `googleExchange(payload)` |
+| `@MessagePattern` | `auth.complete-registration` | `{ dto: CompleteRegistrationDto, googleProfile }` | `completeRegistration(payload)` |
 
 ---
 

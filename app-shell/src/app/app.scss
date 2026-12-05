@@ -125,6 +125,33 @@
 .toolbar-user-group {
   padding: 0 16px;
   font-size: 14px;
+
+  .user-info {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .workspace-badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 12px;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    background-color: var(--sys-color-primary-container, #e8f0fe);
+    color: var(--sys-color-on-primary-container, #1a73e8);
+  }
+
+  .login-action-btn {
+    border-radius: 20px;
+    height: 36px;
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
 }
 
 .toolbar-title {

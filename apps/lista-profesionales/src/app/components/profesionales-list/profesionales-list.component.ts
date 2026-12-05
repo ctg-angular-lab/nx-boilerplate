@@ -40,6 +40,12 @@ export class ProfesionalesListComponent {
 
   readonly viewFilter = signal<'activos' | 'inactivos'>('activos');
 
+  readonly canAddProfessionals = computed<boolean>(() =>
+    typeof this.profesionalesService.canAddProfessionals === 'function'
+      ? this.profesionalesService.canAddProfessionals()
+      : true
+  );
+
   readonly displayedProfesionales = computed(() => {
     const list = this.profesionalesService.profesionalesList();
     const filter = this.viewFilter();

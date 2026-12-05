@@ -2,7 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
 import { IActiveProfessional, IApiResponse, ICreateProfessionalRequest } from '@nx-boilerplate/api-interfaces';
-import { ApiClientService } from '@nx-boilerplate/data-access';
+import { ApiClientService, SessionStateService } from '@nx-boilerplate/data-access';
 import { PROFESIONALES_TABS } from '../models/profesionales-nav.models';
 import { ProfesionalesAdminService } from './profesionales-admin.service';
 
@@ -365,6 +365,26 @@ describe('ProfesionalesAdminService', () => {
     it('debe retornar un arreglo vacío si el parámetro es undefined o vacío', () => {
       expect(service.resolveProcedureNames(undefined)).toEqual([]);
       expect(service.resolveProcedureNames([])).toEqual([]);
+    });
+
+    it('debe limpiar los profesionales y restablecer la pestaña a LIST al emitir loggedOut$', () => {
+      const sessionState = TestBed.inject(SessionStateService);
+
+      apiClient.get.mockReturnValue(of(ok([ana])));
+      service.loadProfesionales();
+      service.goToEdit(ana);
+
+      expect(service.profesionalesList().length).toBe(1);
+      expect(service.editingProfessional()).toEqual(ana);
+      expect(service.activeTab()).toBe(PROFESIONALES_TABS.FORM);
+
+      sessionState.clearSession();
+
+      expect(service.profesionalesList()).toEqual([]);
+      expect(service.editingProfessional()).toBeNull();
+      expect(service.procedures()).toEqual([]);
+      expect(service.categories()).toEqual([]);
+      expect(service.activeTab()).toBe(PROFESIONALES_TABS.LIST);
     });
   });
 });

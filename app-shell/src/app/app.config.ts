@@ -6,7 +6,11 @@ import {
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { provideRouter } from '@angular/router';
 import { provideNativeDateAdapter } from '@angular/material/core';
-import { loaderInterceptor } from '@nx-boilerplate/data-access';
+import {
+  authErrorInterceptor,
+  loaderInterceptor,
+  sessionTokenInterceptor,
+} from '@nx-boilerplate/data-access';
 import { appRoutes } from './app.routes';
 
 export const appConfig: ApplicationConfig = {
@@ -15,7 +19,13 @@ export const appConfig: ApplicationConfig = {
     provideBrowserGlobalErrorListeners(),
     provideRouter(appRoutes),
     // Requerido por los remotes (MFE) cargados vía Module Federation: sus app.config.ts no se ejecutan dentro del shell.
-    provideHttpClient(withInterceptors([loaderInterceptor])),
+    provideHttpClient(
+      withInterceptors([
+        sessionTokenInterceptor,
+        authErrorInterceptor,
+        loaderInterceptor,
+      ])
+    ),
     provideNativeDateAdapter(),
   ],
 };

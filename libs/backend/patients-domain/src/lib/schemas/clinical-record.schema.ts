@@ -79,6 +79,9 @@ export const SoporteDocumentalSchema = SchemaFactory.createForClass(SoporteDocum
 
 @Schema({ collection: 'historialMedico', timestamps: true })
 export class ClinicalRecord {
+  @Prop({ required: true, index: true, default: 'consultorio-default' })
+  consultorioId!: string;
+
   @Prop({ type: String, unique: true, sparse: true, index: true, default: null })
   appointmentId?: string | null;
 
@@ -108,3 +111,6 @@ export class ClinicalRecord {
 }
 
 export const ClinicalRecordSchema = SchemaFactory.createForClass(ClinicalRecord);
+
+ClinicalRecordSchema.index({ consultorioId: 1, cedula_paciente: 1 });
+ClinicalRecordSchema.index({ consultorioId: 1, appointmentId: 1 });

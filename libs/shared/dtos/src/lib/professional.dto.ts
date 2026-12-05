@@ -160,6 +160,10 @@ export class CreateProfessionalDto
   @Type(() => WorkScheduleDto)
   @IsNotEmpty({ message: 'El horario de trabajo es obligatorio' })
   horarioTrabajo!: WorkScheduleDto;
+
+  @IsOptional()
+  @IsString({ message: 'El consultorioId debe ser una cadena de texto' })
+  consultorioId?: string;
 }
 
 export class UpdateProfessionalDto {
@@ -293,6 +297,10 @@ export class GetDoctorsFilterDto implements IGetDoctorsQueryRequest {
   @IsOptional()
   @IsString({ message: 'El categorySlug debe ser una cadena de texto' })
   categorySlug?: string;
+
+  @IsOptional()
+  @IsString({ message: 'El consultorioId debe ser una cadena de texto' })
+  consultorioId?: string;
 }
 
 export class GetDoctorsMessageDto implements IGetDoctorsQueryRequest {
@@ -303,5 +311,9 @@ export class GetDoctorsMessageDto implements IGetDoctorsQueryRequest {
   @IsOptional()
   @IsString({ message: 'El categorySlug debe ser una cadena de texto' })
   categorySlug?: string;
+
+  @IsOptional()
+  @IsString({ message: 'El consultorioId debe ser una cadena de texto' })
+  consultorioId?: string;
 }
 

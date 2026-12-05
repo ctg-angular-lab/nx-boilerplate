@@ -9,6 +9,8 @@ import {
   Patch,
   Post,
   Query,
+  UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
 import { ClientProxy } from '@nestjs/microservices';
 import { IAppointmentDashboard } from '@nx-boilerplate/api-interfaces';
@@ -17,8 +19,12 @@ import {
   UpdateAppointmentStatusDto,
 } from '@nx-boilerplate/shared-dtos';
 import { firstValueFrom, timeout } from 'rxjs';
+import { NoCacheInterceptor } from '../interceptors/no-cache.interceptor';
+import { JwtAuthGuard } from '../guards/jwt-auth.guard';
 
 @Controller('appointments')
+@UseGuards(JwtAuthGuard)
+@UseInterceptors(NoCacheInterceptor)
 export class AppointmentConfirmationController {
   constructor(
     @Inject('SCHEDULING_SERVICE')

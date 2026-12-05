@@ -30,7 +30,8 @@ export class ProceduresMessageController {
     @Payload() payload?: GetProceduresMessageDto
   ): Promise<IProcedure[]> {
     return this.proceduresDomainService.getAll(
-      payload?.includeInactive ?? false
+      payload?.includeInactive ?? false,
+      payload?.consultorioId
     );
   }
 

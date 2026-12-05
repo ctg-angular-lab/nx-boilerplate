@@ -8,6 +8,8 @@ import {
   Param,
   Patch,
   Post,
+  UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
 import { ClientProxy } from '@nestjs/microservices';
 import {
@@ -17,8 +19,12 @@ import {
 } from '@nx-boilerplate/shared-dtos';
 import { ICitaMedica } from '@nx-boilerplate/api-interfaces';
 import { firstValueFrom, timeout } from 'rxjs';
+import { NoCacheInterceptor } from '../interceptors/no-cache.interceptor';
+import { JwtAuthGuard } from '../guards/jwt-auth.guard';
 
 @Controller('clinical-records')
+@UseGuards(JwtAuthGuard)
+@UseInterceptors(NoCacheInterceptor)
 export class ClinicalRecordsController {
   constructor(
     @Inject('PATIENTS_SERVICE') private readonly patientsClient: ClientProxy,

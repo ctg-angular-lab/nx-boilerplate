@@ -58,6 +58,10 @@ export class CreateProcedureDto implements ICreateProcedureRequest {
   @ValidateNested({ each: true })
   @Type(() => ProcedureLaboratoryDto)
   laboratorios?: ProcedureLaboratoryDto[];
+
+  @IsOptional()
+  @IsString({ message: 'El consultorioId debe ser una cadena de texto' })
+  consultorioId?: string;
 }
 
 export class UpdateProcedureDto implements IUpdateProcedureRequest {
@@ -105,6 +109,10 @@ export class GetProceduresMessageDto {
   @IsOptional()
   @IsBoolean({ message: 'includeInactive debe ser un booleano' })
   includeInactive?: boolean;
+
+  @IsOptional()
+  @IsString({ message: 'El consultorioId debe ser una cadena de texto' })
+  consultorioId?: string;
 }
 
 export class FilterProceduresQueryDto implements IGetProceduresQueryRequest {

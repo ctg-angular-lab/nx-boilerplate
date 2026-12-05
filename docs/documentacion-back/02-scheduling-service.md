@@ -84,6 +84,7 @@ graph TD
 Almacena el ciclo de vida operativo y de sincronización de cada cita médica.
 
 * **Campos Principales:**
+  * `consultorioId`: Consultorio propietario de la cita (`required`, `index`, `default: 'consultorio-default'`). Índices compuestos `{ consultorioId: 1, appointmentId: 1 }`, `{ consultorioId: 1, startTime: 1 }` y `{ consultorioId: 1, doctorEmail: 1 }`.
   * `appointmentId`: Identificador de negocio único (`APT-<timestamp>-<random>`, indexado y único).
   * `doctorEmail` y `doctorCedula`: Identificación del profesional asignado.
   * `patientNationalId`, `patientFullName`, `patientEmail`, `patientPhone`: Datos de contacto rápido del paciente.
@@ -97,6 +98,11 @@ Almacena el ciclo de vida operativo y de sincronización de cada cita médica.
 
 ### 3.2 Read-Model `active_professionals` ([`professional-schedule.read-model.ts`](file:///Users/usuario/Desktop/nx-boilerplate/libs/backend/scheduling-domain/src/lib/schemas/professional-schedule.read-model.ts))
 Para mantener el bajo acoplamiento sin hacer llamadas RPC síncronas entre microservicios en cada cálculo de slots, `scheduling-domain` implementa el puerto [`IProfessionalScheduleProvider`](file:///Users/usuario/Desktop/nx-boilerplate/libs/backend/scheduling-domain/src/lib/ports/professional-schedule-provider.port.ts) mediante un *Read-Model* de solo lectura sobre la colección `active_professionals`, leyendo `horarioTrabajo` y `horariosExcepcionales`.
+
+### 3.3 Read-Model `auth-users` — Token de Calendario Delegado ([`doctor-calendar-token.read-model.ts`](file:///Users/usuario/Desktop/nx-boilerplate/libs/backend/scheduling-domain/src/lib/schemas/doctor-calendar-token.read-model.ts))
+Read-model de solo lectura sobre la colección `auth-users` (`email`, `isCalendarLinked`, `encryptedRefreshToken`). `GoogleCalendarAdapter` lo consulta para saber si el médico delegó su Google Calendar en el login. El descifrado AES-256-GCM lo realiza [`CalendarTokenDecryptUtil`](file:///Users/usuario/Desktop/nx-boilerplate/libs/backend/scheduling-domain/src/lib/utils/calendar-token-decrypt.util.ts).
+
+> **Resolución del cliente de Calendar por médico (`getCalendarClient`):** (1) si el médico tiene `isCalendarLinked: true` y token cifrado, opera con un cliente `google.auth.OAuth2` y sus propios permisos; (2) si no, usa el cliente de Service Account como *fallback* (médicos sembrados o sin vincular). Detalle en [`04-auth-sesion-multi-tenant.md`](./04-auth-sesion-multi-tenant.md).
 
 ---
 

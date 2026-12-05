@@ -1,5 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal, DestroyRef } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Observable, catchError, defer, finalize, map, of, tap } from 'rxjs';
 import {
   IActiveProfessional,
@@ -8,7 +9,7 @@ import {
   IProcedure,
   IUpdateProfessionalRequest,
 } from '@nx-boilerplate/api-interfaces';
-import { ApiClientService } from '@nx-boilerplate/data-access';
+import { ApiClientService, SessionStateService } from '@nx-boilerplate/data-access';
 import {
   PROFESIONALES_TABS,
   ProfesionalesTabId,
@@ -19,6 +20,14 @@ import {
 })
 export class ProfesionalesAdminService {
   private readonly apiClient = inject(ApiClientService);
+  private readonly sessionState = inject(SessionStateService);
+  private readonly destroyRef = inject(DestroyRef);
+
+  constructor() {
+    this.sessionState.loggedOut$
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.resetState());
+  }
 
   // --- Estado de la lista ---
   readonly #profesionalesList = signal<IActiveProfessional[]>([]);
@@ -44,6 +53,31 @@ export class ProfesionalesAdminService {
   readonly procedures = this.#procedures.asReadonly();
   readonly categories = this.#categories.asReadonly();
   readonly isEditMode = computed(() => this.#editingProfessional() !== null);
+
+  /**
+   * Indica si el consultorio actual puede agregar nuevos profesionales (tiene correos afiliados).
+   * Si es un consultorio unipersonal sin afiliados (ej. hasAffiliates === false), queda deshabilitado.
+   */
+  readonly canAddProfessionals = computed<boolean>(() => {
+    if (!this.sessionState.isAuthenticated()) {
+      return true;
+    }
+    const workspace = this.sessionState.currentWorkspace();
+    if (workspace?.hasAffiliates !== undefined) {
+      return workspace.hasAffiliates;
+    }
+    // Fallback para sesiones previas en localStorage sin el flag hasAffiliates:
+    const list = this.#profesionalesList();
+    const currentUserEmail = this.sessionState.currentUser()?.email?.toLowerCase();
+    if (
+      list.length <= 1 &&
+      currentUserEmail &&
+      (list.length === 0 || list[0].email?.toLowerCase() === currentUserEmail)
+    ) {
+      return false;
+    }
+    return true;
+  });
 
   /**
    * Consulta el catálogo de profesionales activos desde el API Gateway (GET /api/doctors).
@@ -117,6 +151,13 @@ export class ProfesionalesAdminService {
   // --- Orquestación de navegación ---
 
   setActiveTab(id: ProfesionalesTabId): void {
+    if (
+      id === PROFESIONALES_TABS.FORM &&
+      !this.isEditMode() &&
+      !this.canAddProfessionals()
+    ) {
+      return;
+    }
     this.#activeTab.set(id);
     if (id === PROFESIONALES_TABS.LIST) {
       this.#editingProfessional.set(null);
@@ -125,6 +166,9 @@ export class ProfesionalesAdminService {
   }
 
   goToCreate(): void {
+    if (!this.canAddProfessionals()) {
+      return;
+    }
     this.#editingProfessional.set(null);
     this.#saveError.set(null);
     this.#activeTab.set(PROFESIONALES_TABS.FORM);
@@ -280,5 +324,20 @@ export class ProfesionalesAdminService {
       if (typeof message === 'string' && message.trim()) return message;
     }
     return fallback;
+  }
+
+  /**
+   * Restablece el catálogo de profesionales y estados de edición ante el cierre de sesión.
+   */
+  public resetState(): void {
+    this.#profesionalesList.set([]);
+    this.#editingProfessional.set(null);
+    this.#procedures.set([]);
+    this.#categories.set([]);
+    this.#error.set(null);
+    this.#saveError.set(null);
+    this.#isLoading.set(false);
+    this.#isSaving.set(false);
+    this.#activeTab.set(PROFESIONALES_TABS.LIST);
   }
 }

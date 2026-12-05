@@ -8,6 +8,8 @@ import {
   Param,
   Patch,
   Post,
+  UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
 import { ClientProxy } from '@nestjs/microservices';
 import {
@@ -17,18 +19,25 @@ import {
 } from '@nx-boilerplate/shared-dtos';
 import { ICitaMedica, IPatientHistory } from '@nx-boilerplate/api-interfaces';
 import { firstValueFrom, timeout } from 'rxjs';
+import { CurrentConsultorio } from '../decorators/current-consultorio.decorator';
+import { NoCacheInterceptor } from '../interceptors/no-cache.interceptor';
+import { JwtAuthGuard } from '../guards/jwt-auth.guard';
 
 @Controller('patients')
+@UseGuards(JwtAuthGuard)
+@UseInterceptors(NoCacheInterceptor)
 export class PatientsController {
   constructor(
     @Inject('PATIENTS_SERVICE') private readonly patientsClient: ClientProxy,
   ) {}
 
   @Get()
-  async getAllPatients(): Promise<IPatientHistory[]> {
+  async getAllPatients(
+    @CurrentConsultorio() consultorioId: string
+  ): Promise<IPatientHistory[]> {
     return firstValueFrom(
       this.patientsClient
-        .send<IPatientHistory[]>('patients.find-all', {})
+        .send<IPatientHistory[]>('patients.find-all', { consultorioId })
         .pipe(timeout(5000))
     );
   }
@@ -50,10 +59,14 @@ export class PatientsController {
   @HttpCode(HttpStatus.CREATED)
   async createPatient(
     @Body() createPatientDto: CreatePatientDto,
+    @CurrentConsultorio() consultorioId: string,
   ): Promise<IPatientHistory> {
     return firstValueFrom(
       this.patientsClient
-        .send<IPatientHistory>('patients.create', createPatientDto)
+        .send<IPatientHistory>('patients.create', {
+          ...createPatientDto,
+          consultorioId,
+        })
         .pipe(timeout(5000))
     );
   }
