@@ -1,33 +1,9 @@
 import { Route } from '@angular/router';
 import { loadRemote } from '@module-federation/enhanced/runtime';
 import { authGuard } from '@nx-boilerplate/data-access';
+import { ShellLayoutComponent } from './layout/shell-layout.component';
 
 export const appRoutes: Route[] = [
-  {
-    path: '',
-    redirectTo: 'dashboard',
-    pathMatch: 'full',
-  },
-  {
-    path: 'agendador-citas',
-    canActivate: [authGuard],
-    loadChildren: () =>
-      loadRemote<typeof import('agendador-citas/Routes')>(
-        'agendador-citas/Routes'
-      ).then((m) => m!.remoteRoutes),
-  },
-  {
-    path: 'dashboard',
-    canActivate: [authGuard],
-    loadChildren: () =>
-      loadRemote<typeof import('dashboard/Routes')>(
-        'dashboard/Routes'
-      ).then((m) => m!.remoteRoutes),
-  },
-  {
-    path: 'Dashboard',
-    redirectTo: 'dashboard',
-  },
   {
     path: 'login',
     loadChildren: () =>
@@ -40,36 +16,63 @@ export const appRoutes: Route[] = [
     redirectTo: 'login',
   },
   {
-    path: 'profesionales',
+    path: '',
+    component: ShellLayoutComponent,
     canActivate: [authGuard],
-    loadChildren: () =>
-      loadRemote<typeof import('lista-profesionales/Routes')>(
-        'lista-profesionales/Routes'
-      ).then((m) => m!.remoteRoutes),
-  },
-  {
-    path: 'lista-profesionales',
-    redirectTo: 'profesionales',
-  },
-  {
-    path: 'procedimientos-medicos',
-    canActivate: [authGuard],
-    loadChildren: () =>
-      loadRemote<typeof import('procedimientos-medicos/Routes')>(
-        'procedimientos-medicos/Routes'
-      ).then((m) => m!.remoteRoutes),
-  },
-  {
-    path: 'historial-pacientes',
-    canActivate: [authGuard],
-    loadChildren: () =>
-      loadRemote<typeof import('historial-pacientes/Routes')>(
-        'historial-pacientes/Routes'
-      ).then((m) => m!.remoteRoutes),
-  },
-  {
-    path: 'mfe-pacientes',
-    redirectTo: 'historial-pacientes',
+    canActivateChild: [authGuard],
+    children: [
+      {
+        path: '',
+        redirectTo: 'dashboard',
+        pathMatch: 'full',
+      },
+      {
+        path: 'agendador-citas',
+        loadChildren: () =>
+          loadRemote<typeof import('agendador-citas/Routes')>(
+            'agendador-citas/Routes'
+          ).then((m) => m!.remoteRoutes),
+      },
+      {
+        path: 'dashboard',
+        loadChildren: () =>
+          loadRemote<typeof import('dashboard/Routes')>(
+            'dashboard/Routes'
+          ).then((m) => m!.remoteRoutes),
+      },
+      {
+        path: 'Dashboard',
+        redirectTo: 'dashboard',
+      },
+      {
+        path: 'profesionales',
+        loadChildren: () =>
+          loadRemote<typeof import('lista-profesionales/Routes')>(
+            'lista-profesionales/Routes'
+          ).then((m) => m!.remoteRoutes),
+      },
+      {
+        path: 'lista-profesionales',
+        redirectTo: 'profesionales',
+      },
+      {
+        path: 'procedimientos-medicos',
+        loadChildren: () =>
+          loadRemote<typeof import('procedimientos-medicos/Routes')>(
+            'procedimientos-medicos/Routes'
+          ).then((m) => m!.remoteRoutes),
+      },
+      {
+        path: 'historial-pacientes',
+        loadChildren: () =>
+          loadRemote<typeof import('historial-pacientes/Routes')>(
+            'historial-pacientes/Routes'
+          ).then((m) => m!.remoteRoutes),
+      },
+      {
+        path: 'mfe-pacientes',
+        redirectTo: 'historial-pacientes',
+      },
+    ],
   },
 ];
-

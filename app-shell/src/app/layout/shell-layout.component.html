@@ -1,0 +1,89 @@
+<!-- Contenedor principal: Utilizamos clases semánticas propias -->
+<mat-sidenav-container class="shell-layout">
+  
+  <!-- Menú Lateral (Sidenav) -->
+  <mat-sidenav
+    [opened]="isSidenavOpen()"
+    (openedChange)="isSidenavOpen.set($event)"
+    mode="over"
+    class="shell-sidenav">
+    
+    <mat-toolbar color="primary" class="shell-sidenav-header">
+      <span class="shell-brand">{{ currentWorkspace()?.nombre_consultorio || 'Dras Botero' }}</span>
+      <div class="separador"></div>
+    </mat-toolbar>
+    
+    <mat-nav-list class="shell-nav-list">
+      <!-- Control Flow Moderno -->
+      @for (route of mfeRoutes(); track route.path) {
+        <a 
+          mat-list-item 
+          [routerLink]="route.path" 
+          routerLinkActive="is-active"
+          (click)="closeSidenav()"
+          class="shell-nav-item">
+          <mat-icon matListItemIcon class="nav-icon">{{ route.icon }}</mat-icon>
+          <span matListItemTitle class="nav-label">{{ route.label }}</span>
+        </a>
+      } @empty {
+        <div class="shell-empty-state">
+          <p>No hay aplicaciones disponibles.</p>
+        </div>
+      }
+    </mat-nav-list>
+
+  </mat-sidenav>
+
+  <!-- Área de Contenido Principal -->
+  <mat-sidenav-content class="shell-content">
+    
+    <!-- Orbs Decorativos de Fondo (MD3 Ambient Glow) -->
+    <div class="shell-orb shell-orb--one" aria-hidden="true"></div>
+    <div class="shell-orb shell-orb--two" aria-hidden="true"></div>
+    <div class="shell-orb shell-orb--three" aria-hidden="true"></div>
+
+    <!-- Toolbar Superior -->
+    <mat-toolbar color="primary" class="shell-topbar">
+      <!-- Agrupación Izquierda: Botón y Título -->
+      <div class="toolbar-action-group">
+        <button
+          mat-icon-button
+          (click)="toggleSidenav()"
+          aria-label="Alternar menú lateral">
+          <mat-icon>menu</mat-icon>
+        </button>
+        <span class="toolbar-title">Panel de Control Principal</span>
+      </div>
+      
+      <!-- Agrupación Derecha: Perfil de Usuario o Botón Login -->
+      <div class="toolbar-user-group">
+        @if (isAuthenticated()) {
+          @if (needsCalendarRelink()) {
+            <button mat-stroked-button class="login-action-btn" (click)="relinkCalendar()">
+              <mat-icon>event_busy</mat-icon>
+              <span>Calendario desvinculado</span>
+            </button>
+          }
+          <div class="user-info">
+            <span class="workspace-badge">{{ currentWorkspace()?.consultorioId }}</span>
+            <span class="user-name">{{ currentUser()?.nombre_completo || currentUser()?.email }}</span>
+          </div>
+          <button mat-icon-button (click)="logout()" [disabled]="isLoggingOut()" title="Cerrar sesión" aria-label="Cerrar sesión">
+            <mat-icon>logout</mat-icon>
+          </button>
+        } @else {
+          <a mat-stroked-button routerLink="/login" class="login-action-btn">
+            <mat-icon>login</mat-icon>
+            <span>Iniciar Sesión</span>
+          </a>
+        }
+      </div>
+    </mat-toolbar>
+
+    <!-- Contenedor del Router -->
+    <main class="shell-main-workspace">      
+      <router-outlet></router-outlet>
+    </main>
+
+  </mat-sidenav-content>
+</mat-sidenav-container>
