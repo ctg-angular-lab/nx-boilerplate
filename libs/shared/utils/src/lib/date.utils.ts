@@ -39,6 +39,29 @@ export function getColombiaToday(): Date {
 }
 
 /**
+ * Obtiene la fecha y hora actuales en la zona horaria de Colombia (America/Bogota, UTC-5)
+ * representada en un objeto Date local con año, mes, día, hora y minutos reales de Colombia.
+ */
+export function getColombiaNow(baseDate: Date = new Date()): Date {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Bogota',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  }).formatToParts(baseDate);
+
+  const get = (type: Intl.DateTimeFormatPartTypes): number =>
+    Number(parts.find((p) => p.type === type)?.value ?? 0);
+
+  const hour = get('hour') === 24 ? 0 : get('hour');
+  return new Date(get('year'), get('month') - 1, get('day'), hour, get('minute'), get('second'), 0);
+}
+
+/**
  * Normaliza cualquier fecha a medianoche (00:00:00) para comparaciones de día
  */
 export function normalizeDate(date: Date): Date {

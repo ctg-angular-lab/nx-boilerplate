@@ -1,9 +1,10 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { forkJoin, map, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
-import { ApiClientService } from '@nx-boilerplate/data-access';
+import { ApiClientService, SessionStateService } from '@nx-boilerplate/data-access';
 import { IActiveProfessional, IDayAvailability } from '@nx-boilerplate/api-interfaces';
-import { formatDateYMD, getColombiaToday } from '@nx-boilerplate/utils';
+import { formatDateYMD, getColombiaNow, getColombiaToday } from '@nx-boilerplate/utils';
 import {
   assignDoctorColorTheme,
   buildTimeGridRows,
@@ -23,17 +24,26 @@ import {
 })
 export class DashboardStateService {
   readonly #api = inject(ApiClientService);
+  readonly #sessionState = inject(SessionStateService);
+  readonly #destroyRef = inject(DestroyRef);
 
   // --- Estado Privado (Signals) ---
   readonly #doctors = signal<IDashboardDoctor[]>([]);
   readonly #selectedDoctorCedula = signal<string | null>(null);
   readonly #comparedDoctorCedulas = signal<readonly string[]>([]);
   readonly #selectedDate = signal<Date>(getColombiaToday());
+  readonly #now = signal<Date>(getColombiaNow());
   readonly #weeklyAvailabilityCache = signal<Record<string, IDayAvailability[]>>({});
   readonly #monthlyAvailabilityCache = signal<Record<string, IDayAvailability[]>>({});
   readonly #loadingDoctors = signal<boolean>(false);
   readonly #loadingSchedule = signal<boolean>(false);
   readonly #error = signal<string | null>(null);
+
+  constructor() {
+    this.#sessionState.loggedOut$
+      .pipe(takeUntilDestroyed(this.#destroyRef))
+      .subscribe(() => this.resetState());
+  }
 
   // --- Selectores Públicos (Readonly Signals & Computed) ---
   readonly doctors = this.#doctors.asReadonly();
@@ -132,15 +142,16 @@ export class DashboardStateService {
   readonly monthlyKpis = computed<IDashboardMonthlyKpis>(() => {
     const active = this.activeDoctor();
     const target = this.#selectedDate();
+    const now = this.#now();
     if (!active) {
-      return computeMonthlyKpis(undefined, target);
+      return computeMonthlyKpis(undefined, target, now);
     }
 
     const { start, end } = this.currentMonthRange();
     const cacheKey = `${active.cedula}_${start}_${end}`;
     const days = this.#monthlyAvailabilityCache()[cacheKey];
 
-    return computeMonthlyKpis(days, target);
+    return computeMonthlyKpis(days, target, now);
   });
 
   /**
@@ -170,11 +181,30 @@ export class DashboardStateService {
   // --- Acciones de Estado ---
 
   /**
+   * Purga todo el estado clínico y cachés en memoria ante cierre de sesión
+   */
+  resetState(): void {
+    this.#doctors.set([]);
+    this.#selectedDoctorCedula.set(null);
+    this.#comparedDoctorCedulas.set([]);
+    this.#selectedDate.set(getColombiaToday());
+    this.#now.set(getColombiaNow());
+    this.#weeklyAvailabilityCache.set({});
+    this.#monthlyAvailabilityCache.set({});
+    this.#loadingDoctors.set(false);
+    this.#loadingSchedule.set(false);
+    this.#error.set(null);
+  }
+
+  /**
    * Carga la lista de profesionales desde /api/doctors
    */
   loadDoctors(): void {
     this.#loadingDoctors.set(true);
     this.#error.set(null);
+    this.#now.set(getColombiaNow());
+    this.#weeklyAvailabilityCache.set({});
+    this.#monthlyAvailabilityCache.set({});
 
     this.#api
       .get<IActiveProfessional[]>('/api/doctors')
@@ -220,7 +250,10 @@ export class DashboardStateService {
    */
   resetToDefaults(): void {
     this.#selectedDate.set(getColombiaToday());
+    this.#now.set(getColombiaNow());
     this.#comparedDoctorCedulas.set([]);
+    this.#weeklyAvailabilityCache.set({});
+    this.#monthlyAvailabilityCache.set({});
     const docs = this.#doctors();
     if (docs.length > 0) {
       this.#selectedDoctorCedula.set(docs[0].cedula);
@@ -235,6 +268,7 @@ export class DashboardStateService {
   selectDoctor(cedula: string): void {
     if (this.#selectedDoctorCedula() === cedula) return;
 
+    this.#now.set(getColombiaNow());
     this.#selectedDoctorCedula.set(cedula);
     // Saneamiento reactivo: si estaba en comparedDoctorCedulas, removerlo
     this.#comparedDoctorCedulas.update((prev) => prev.filter((c) => c !== cedula));
@@ -248,6 +282,7 @@ export class DashboardStateService {
    */
   selectDate(date: Date): void {
     if (!date) return;
+    this.#now.set(getColombiaNow());
     const prevWeek = this.currentWeekRange();
     const prevMonth = this.currentMonthRange();
     this.#selectedDate.set(date);
@@ -383,6 +418,7 @@ export class DashboardStateService {
         catchError(() => of([] as IDayAvailability[]))
       )
       .subscribe((days) => {
+        this.#now.set(getColombiaNow());
         this.#monthlyAvailabilityCache.update((prev) => ({
           ...prev,
           [cacheKey]: days,

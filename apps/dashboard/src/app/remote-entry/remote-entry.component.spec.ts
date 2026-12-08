@@ -12,8 +12,17 @@ import {
 import { RemoteEntryComponent } from './remote-entry.component';
 import { DashboardStateService } from '../services/dashboard-state.service';
 import { IActiveProfessional, IDayAvailability } from '@nx-boilerplate/api-interfaces';
+import { formatDateYMD, getColombiaToday } from '@nx-boilerplate/utils';
 
 describe('RemoteEntryComponent', () => {
+  const futureDateObj = (() => {
+    const d = getColombiaToday();
+    d.setDate(d.getDate() + 1);
+    return d;
+  })();
+  const futureDateStr = formatDateYMD(futureDateObj);
+  const [fYear, fMonth, fDay] = futureDateStr.split('-');
+  const expectedNextSlotLabel = `${fDay}/${fMonth}/${fYear} - 10:00 am`;
   let component: RemoteEntryComponent;
   let fixture: ComponentFixture<RemoteEntryComponent>;
   let apiClientMock: {
@@ -68,7 +77,7 @@ describe('RemoteEntryComponent', () => {
       ],
     },
     {
-      date: '2026-11-20',
+      date: futureDateStr,
       dayName: 'Viernes',
       isCalendarSynced: true,
       isWorkingDay: true,
@@ -158,7 +167,7 @@ describe('RemoteEntryComponent', () => {
   });
 
   it('debe renderizar hasta 3 espacios disponibles en .metric-value-item sin subtitulo en la segunda tarjeta KPI', () => {
-    expect(component.state.monthlyKpis().nextAvailableDates).toEqual(['20/11/2026 - 10:00 am']);
+    expect(component.state.monthlyKpis().nextAvailableDates).toEqual([expectedNextSlotLabel]);
 
     fixture.detectChanges();
     const compiled = fixture.nativeElement as HTMLElement;
@@ -169,7 +178,7 @@ describe('RemoteEntryComponent', () => {
 
     const valueItems = secondCard.querySelectorAll('.metric-value-item');
     expect(valueItems.length).toBe(1);
-    expect(valueItems[0]?.textContent?.trim()).toBe('20/11/2026 - 10:00 am');
+    expect(valueItems[0]?.textContent?.trim()).toBe(expectedNextSlotLabel);
 
     const subtitleEl = secondCard.querySelector('.metric-subtitle');
     expect(subtitleEl).toBeNull();

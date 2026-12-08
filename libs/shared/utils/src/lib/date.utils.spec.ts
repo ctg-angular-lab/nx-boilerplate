@@ -1,5 +1,27 @@
 import { describe, it, expect } from 'vitest';
-import { getNextWorkingDays, formatDateYMD, calculateAgeFromBirthDate } from './date.utils';
+import { getColombiaNow, getNextWorkingDays, formatDateYMD, calculateAgeFromBirthDate } from './date.utils';
+
+describe('getColombiaNow', () => {
+  it('debe retornar fecha, hora y minutos reales en zona horaria Colombia (UTC-5)', () => {
+    // 2026-12-07T21:31:15Z equivale a 2026-12-07 16:31:15 en Colombia (UTC-5)
+    const utcInstant = new Date('2026-12-07T21:31:15.000Z');
+    const cotNow = getColombiaNow(utcInstant);
+
+    expect(formatDateYMD(cotNow)).toBe('2026-12-07');
+    expect(cotNow.getHours()).toBe(16);
+    expect(cotNow.getMinutes()).toBe(31);
+    expect(cotNow.getSeconds()).toBe(15);
+  });
+
+  it('debe manejar medianoche en Colombia (00:00 COT = 05:00 UTC)', () => {
+    const utcMidnightCot = new Date('2026-12-08T05:00:00.000Z');
+    const cotNow = getColombiaNow(utcMidnightCot);
+
+    expect(formatDateYMD(cotNow)).toBe('2026-12-08');
+    expect(cotNow.getHours()).toBe(0);
+    expect(cotNow.getMinutes()).toBe(0);
+  });
+});
 
 describe('getNextWorkingDays', () => {
   it('debe retornar 3 días consecutivos cuando inicia en lunes', () => {

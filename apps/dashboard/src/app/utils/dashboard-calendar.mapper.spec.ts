@@ -368,6 +368,78 @@ describe('dashboard-calendar.mapper', () => {
         '11/11/2026 - 2:00 pm',
       ]);
     });
+
+    it('debe excluir espacios del día actual cuya hora ya pasó (ej. 10:15 am cuando son las 4:31 pm) y tomar solo horarios futuros', () => {
+      const mockDays: IDayAvailability[] = [
+        {
+          date: '2026-12-07',
+          dayName: 'Lunes',
+          isCalendarSynced: true,
+          isWorkingDay: true,
+          slots: [
+            {
+              startTime: '2026-12-07T15:15:00.000Z', // 10:15 am COT (ya pasó)
+              endTime: '2026-12-07T16:00:00.000Z',
+              display: '10:15 - 11:00',
+              title: 'Espacio disponible',
+              colorId: null,
+              isBookable: true,
+              status: 'AVAILABLE',
+            },
+            {
+              startTime: '2026-12-07T21:31:00.000Z', // 4:31 pm COT (minuto actual, excluir)
+              endTime: '2026-12-07T22:16:00.000Z',
+              display: '16:31 - 17:16',
+              title: 'Espacio disponible',
+              colorId: null,
+              isBookable: true,
+              status: 'AVAILABLE',
+            },
+            {
+              startTime: '2026-12-07T22:00:00.000Z', // 5:00 pm COT (futuro hoy)
+              endTime: '2026-12-07T22:45:00.000Z',
+              display: '17:00 - 17:45',
+              title: 'Espacio disponible',
+              colorId: null,
+              isBookable: true,
+              status: 'AVAILABLE',
+            },
+          ],
+        },
+        {
+          date: '2026-12-08',
+          dayName: 'Martes',
+          isCalendarSynced: true,
+          isWorkingDay: true,
+          slots: [
+            {
+              startTime: '2026-12-08T13:00:00.000Z', // 8:00 am COT
+              endTime: '2026-12-08T13:45:00.000Z',
+              display: '08:00 - 08:45',
+              title: 'Espacio disponible',
+              colorId: null,
+              isBookable: true,
+              status: 'AVAILABLE',
+            },
+          ],
+        },
+      ];
+
+      // 07/12/2026 a las 4:31 pm (16:31)
+      const nowCot = new Date(2026, 11, 7, 16, 31, 0, 0);
+      expect(findNextAvailableDates(mockDays, nowCot, 3)).toEqual([
+        '07/12/2026 - 5:00 pm',
+        '08/12/2026 - 8:00 am',
+      ]);
+
+      // Incluso si activeDate está a medianoche (00:00), computeMonthlyKpis debe usar `now` real
+      const activeDateMidnight = new Date(2026, 11, 7, 0, 0, 0, 0);
+      const kpis = computeMonthlyKpis(mockDays, activeDateMidnight, nowCot);
+      expect(kpis.nextAvailableDates).toEqual([
+        '07/12/2026 - 5:00 pm',
+        '08/12/2026 - 8:00 am',
+      ]);
+    });
   });
 
   describe('computeWeeklyKpis', () => {

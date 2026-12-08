@@ -1,5 +1,5 @@
 import { IDayAvailability, ISlotDisplay } from '@nx-boilerplate/api-interfaces';
-import { formatDateYMD, getColombiaToday, removeDiacritics } from '@nx-boilerplate/utils';
+import { formatDateYMD, getColombiaNow, removeDiacritics } from '@nx-boilerplate/utils';
 import {
   DashboardSlotStatus,
   DOCTOR_COLOR_THEMES,
@@ -308,7 +308,7 @@ export function buildTimeGridRows(
  */
 export function findNextAvailableDates(
   monthlyAvailability: readonly IDayAvailability[] | undefined,
-  referenceDate: Date = getColombiaToday(),
+  referenceDate: Date = getColombiaNow(),
   maxCount = 3
 ): readonly string[] {
   if (!monthlyAvailability || monthlyAvailability.length === 0) {
@@ -327,12 +327,15 @@ export function findNextAvailableDates(
 
     const isToday = day.date === todayStr;
     const [year, month, d] = day.date.split('-');
+    const sortedSlots = [...day.slots].sort(
+      (a, b) => isoOrTimeToMinutes(a.startTime) - isoOrTimeToMinutes(b.startTime)
+    );
 
-    for (const slot of day.slots) {
+    for (const slot of sortedSlots) {
       if (slot.status !== 'AVAILABLE' || slot.isBookable !== true) continue;
       if (isToday) {
         const slotMinutes = isoOrTimeToMinutes(slot.startTime);
-        if (slotMinutes < currentMinutes) continue;
+        if (slotMinutes <= currentMinutes) continue;
       }
 
       const timeStr = formatTime12h(slot.startTime);
@@ -352,7 +355,7 @@ export function findNextAvailableDates(
  */
 export function findNextAvailableDate(
   monthlyAvailability: readonly IDayAvailability[] | undefined,
-  referenceDate: Date = getColombiaToday()
+  referenceDate: Date = getColombiaNow()
 ): string {
   return findNextAvailableDates(monthlyAvailability, referenceDate, 1)[0] ?? 'Sin Cupos este mes';
 }
@@ -363,7 +366,8 @@ export function findNextAvailableDate(
  */
 export function computeMonthlyKpis(
   monthlyAvailability: readonly IDayAvailability[] | undefined,
-  activeDate: Date
+  activeDate: Date,
+  now: Date = getColombiaNow()
 ): IDashboardMonthlyKpis {
   const d = activeDate || new Date();
   const rawMonthName = new Intl.DateTimeFormat('es-CO', { month: 'long' }).format(d);
@@ -392,7 +396,7 @@ export function computeMonthlyKpis(
     }
   }
 
-  const nextAvailableDates = findNextAvailableDates(monthlyAvailability, d, 3);
+  const nextAvailableDates = findNextAvailableDates(monthlyAvailability, now, 3);
   const nextAvailableDate = nextAvailableDates[0] ?? 'Sin Cupos este mes';
 
   return {
