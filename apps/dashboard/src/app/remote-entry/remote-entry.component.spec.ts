@@ -195,7 +195,16 @@ describe('RemoteEntryComponent', () => {
     expect(firstItem).toBeTruthy();
 
     firstItem.click();
-    expect(navigateSpy).toHaveBeenCalledWith(['/agendador-citas']);
+    expect(navigateSpy).toHaveBeenCalledWith(['/agendador-citas'], {
+      queryParams: expect.objectContaining({
+        date: futureDateStr,
+        startTime: '10:00',
+        endTime: '10:45',
+        label: expectedNextSlotLabel,
+        doctorCedula: '1001',
+        doctorName: 'Dr(a). Alejandro Gómez',
+      }),
+    });
 
     navigateSpy.mockClear();
     component.onAvailableSlotItemClick('Sin Cupos este mes');
@@ -238,7 +247,12 @@ describe('RemoteEntryComponent', () => {
     const sampleCell = component.state.timeGridRows()[0]?.layers[0];
     expect(sampleCell).toBeDefined();
 
-    component.onSlotClick({ ...sampleCell, status: 'AVAILABLE' });
+    component.onSlotClick({
+      ...sampleCell,
+      status: 'AVAILABLE',
+      startTime: '2026-12-08T14:00:00.000Z',
+      endTime: '2026-12-08T14:45:00.000Z',
+    });
 
     expect(openSpy).toHaveBeenCalledWith(
       ConfirmationModalComponent,
@@ -252,7 +266,14 @@ describe('RemoteEntryComponent', () => {
         }),
       })
     );
-    expect(navigateSpy).toHaveBeenCalledWith(['/agendador-citas']);
+    expect(navigateSpy).toHaveBeenCalledWith(['/agendador-citas'], {
+      queryParams: expect.objectContaining({
+        startTime: '2026-12-08T14:00:00.000Z',
+        endTime: '2026-12-08T14:45:00.000Z',
+        doctorCedula: sampleCell.doctorCedula,
+        doctorName: sampleCell.doctorName,
+      }),
+    });
   });
 
   it('debe abrir AgendarModalComponent con los datos de la cita al hacer clic en un slot SCHEDULED y redirigir al tab 3 de agendador-citas al confirmar cita', () => {

@@ -64,9 +64,22 @@
           Especialistas disponibles para este procedimiento
         </h4>
 
+        @if (preselectedDoctorMismatch()) {
+          <div class="preselected-mismatch-notice" role="status">
+            <span class="material-symbols-outlined">info</span>
+            <span>
+              El profesional seleccionado en el Dashboard no realiza este procedimiento. Puedes
+              elegir otro especialista disponible y consultar su calendario.
+            </span>
+          </div>
+        }
+
         <div class="profesionales-list">
-          @for (doctor of doctors(); track doctor.cedula) {
-            <mat-card class="profesional-disponible">
+          @for (doctor of orderedDoctors(); track doctor.cedula) {
+            <mat-card
+              class="profesional-disponible"
+              [class.profesional-disponible--preselected]="canConfirmPreselectedFor(doctor)"
+            >
               <!-- Bloque 1: Foto / Avatar redondeado con icono verified_user -->
               <div class="profesional-disponible__foto">
                 <div class="profesional-disponible__avatar">
@@ -79,20 +92,48 @@
                 <h5 class="profesional-disponible__nombre">{{ doctor.nombres }} {{ doctor.apellidos }}</h5>
                 <span class="profesional-disponible__profesion">{{ doctor.profesion }}</span>
                 <span class="profesional-disponible__email">{{ doctor.email }}</span>
+                @if (canConfirmPreselectedFor(doctor) && preselectedSlotLabel(); as slotLabel) {
+                  <span class="profesional-disponible__slot-chip">
+                    <span class="material-symbols-outlined">schedule</span>
+                    {{ slotLabel }}
+                  </span>
+                }
               </div>
 
-              <!-- Bloque 3: Botón primary 'Ver calendario' -->
+              <!-- Bloque 3: Acciones -->
               <div class="profesional-disponible__acciones">
-                <button
-                  mat-flat-button
-                  color="primary"
-                  type="button"
-                  class="btn-ver-calendario"
-                  (click)="viewCalendar.emit(doctor)"
-                >
-                  <span class="material-symbols-outlined">calendar_month</span>
-                  Ver calendario
-                </button>
+                @if (canConfirmPreselectedFor(doctor)) {
+                  <button
+                    mat-flat-button
+                    color="primary"
+                    type="button"
+                    class="btn-agendar-preseleccion"
+                    (click)="confirmPreselectedSlot.emit(doctor)"
+                  >
+                    <span class="material-symbols-outlined">event_available</span>
+                    Agendar en este horario
+                  </button>
+                  <button
+                    mat-stroked-button
+                    type="button"
+                    class="btn-ver-calendario"
+                    (click)="viewCalendar.emit(doctor)"
+                  >
+                    <span class="material-symbols-outlined">calendar_month</span>
+                    Ver calendario
+                  </button>
+                } @else {
+                  <button
+                    mat-flat-button
+                    color="primary"
+                    type="button"
+                    class="btn-ver-calendario"
+                    (click)="viewCalendar.emit(doctor)"
+                  >
+                    <span class="material-symbols-outlined">calendar_month</span>
+                    Ver calendario
+                  </button>
+                }
               </div>
             </mat-card>
           }

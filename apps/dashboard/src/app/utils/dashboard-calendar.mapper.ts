@@ -8,6 +8,7 @@ import {
   IDashboardMonthlyKpis,
   IDashboardTimeRow,
   IDashboardWeeklyKpis,
+  INextAvailableSlot,
   IOverlayGeometry,
 } from '../models/dashboard.models';
 
@@ -304,15 +305,15 @@ export function buildTimeGridRows(
 }
 
 /**
- * Busca hasta `maxCount` próximos turnos disponibles en el mes y los formatea en DD/MM/YYYY - h:mm a
+ * Busca hasta `maxCount` próximos turnos disponibles en el mes con metadatos completos
  */
-export function findNextAvailableDates(
+export function findNextAvailableSlots(
   monthlyAvailability: readonly IDayAvailability[] | undefined,
   referenceDate: Date = getColombiaNow(),
   maxCount = 3
-): readonly string[] {
+): readonly INextAvailableSlot[] {
   if (!monthlyAvailability || monthlyAvailability.length === 0) {
-    return ['Sin Cupos este mes'];
+    return [];
   }
 
   const todayStr = formatDateYMD(referenceDate);
@@ -320,7 +321,7 @@ export function findNextAvailableDates(
 
   // Ordenar días cronológicamente
   const sortedDays = [...monthlyAvailability].sort((a, b) => a.date.localeCompare(b.date));
-  const results: string[] = [];
+  const results: INextAvailableSlot[] = [];
 
   for (const day of sortedDays) {
     if (day.date < todayStr || !day.slots || day.slots.length === 0) continue;
@@ -339,7 +340,14 @@ export function findNextAvailableDates(
       }
 
       const timeStr = formatTime12h(slot.startTime);
-      results.push(timeStr ? `${d}/${month}/${year} - ${timeStr}` : `${d}/${month}/${year}`);
+      const label = timeStr ? `${d}/${month}/${year} - ${timeStr}` : `${d}/${month}/${year}`;
+      results.push({
+        label,
+        date: day.date,
+        startTime: slot.startTime,
+        endTime: slot.endTime,
+        display: slot.display || timeStr,
+      });
 
       if (results.length >= maxCount) {
         return results;
@@ -347,7 +355,19 @@ export function findNextAvailableDates(
     }
   }
 
-  return results.length > 0 ? results : ['Sin Cupos este mes'];
+  return results;
+}
+
+/**
+ * Busca hasta `maxCount` próximos turnos disponibles en el mes y los formatea en DD/MM/YYYY - h:mm a
+ */
+export function findNextAvailableDates(
+  monthlyAvailability: readonly IDayAvailability[] | undefined,
+  referenceDate: Date = getColombiaNow(),
+  maxCount = 3
+): readonly string[] {
+  const slots = findNextAvailableSlots(monthlyAvailability, referenceDate, maxCount);
+  return slots.length > 0 ? slots.map((s) => s.label) : ['Sin Cupos este mes'];
 }
 
 /**
@@ -396,7 +416,11 @@ export function computeMonthlyKpis(
     }
   }
 
-  const nextAvailableDates = findNextAvailableDates(monthlyAvailability, now, 3);
+  const nextAvailableSlots = findNextAvailableSlots(monthlyAvailability, now, 3);
+  const nextAvailableDates =
+    nextAvailableSlots.length > 0
+      ? nextAvailableSlots.map((s) => s.label)
+      : ['Sin Cupos este mes'];
   const nextAvailableDate = nextAvailableDates[0] ?? 'Sin Cupos este mes';
 
   return {
@@ -410,6 +434,7 @@ export function computeMonthlyKpis(
     scheduledTitle: `Citas de ${monthName} Agendadas`,
     nextAvailableDate,
     nextAvailableDates,
+    nextAvailableSlots,
     weekRangeLabel: monthYearLabel,
   };
 }
@@ -454,6 +479,7 @@ export function computeWeeklyKpis(
     scheduledTitle: 'Citas Agendadas',
     nextAvailableDate: 'Sin Cupos este mes',
     nextAvailableDates: ['Sin Cupos este mes'],
+    nextAvailableSlots: [],
     weekRangeLabel,
   };
 }

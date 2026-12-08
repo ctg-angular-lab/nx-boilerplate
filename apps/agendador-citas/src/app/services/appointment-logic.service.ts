@@ -42,6 +42,7 @@ import {
   AGENDADOR_TABS,
   AgendadorTabId,
   IBookingContext,
+  IPreselectedSlot,
 } from '../models/booking.models';
 
 interface CalendarFetchRequest {
@@ -82,6 +83,12 @@ export class AppointmentLogicService {
    */
   readonly #bookingContext = signal<IBookingContext | null>(null);
   public readonly bookingContext = this.#bookingContext.asReadonly();
+
+  /**
+   * Horario y profesional preseleccionados al navegar desde el Dashboard hacia el Stepper
+   */
+  readonly #preselectedSlot = signal<IPreselectedSlot | null>(null);
+  public readonly preselectedSlot = this.#preselectedSlot.asReadonly();
 
   /**
    * Indica reactivamente si la aplicación se encuentra en modo agendamiento guiado
@@ -263,6 +270,108 @@ export class AppointmentLogicService {
    */
   setActiveTab(id: AgendadorTabId): void {
     this.#activeTab.set(id);
+  }
+
+  /**
+   * Establece o limpia el horario preseleccionado proveniente del Dashboard
+   */
+  setPreselectedSlot(slot: IPreselectedSlot | null): void {
+    this.#preselectedSlot.set(slot);
+  }
+
+  /**
+   * Limpia únicamente el horario preseleccionado desde el Dashboard
+   */
+  clearPreselectedSlot(): void {
+    this.#preselectedSlot.set(null);
+  }
+
+  /**
+   * Resuelve el rango ISO UTC (startTime y endTime) para un horario preseleccionado
+   * aplicando la duración real del procedimiento seleccionado.
+   */
+  resolvePreselectedSlotWindow(
+    slot: IPreselectedSlot,
+    durationMinutes: number
+  ): { startTime: string; endTime: string } | null {
+    const safeDuration =
+      typeof durationMinutes === 'number' && durationMinutes >= 5 ? durationMinutes : 45;
+    let startDate: Date | null = null;
+
+    if (slot.startTime) {
+      if (slot.startTime.includes('T')) {
+        const parsed = new Date(slot.startTime);
+        if (!Number.isNaN(parsed.getTime())) {
+          startDate = parsed;
+        }
+      } else if (slot.date) {
+        const match = slot.startTime.trim().match(/^(\d{1,2}):(\d{2})/);
+        if (match) {
+          const hh = match[1].padStart(2, '0');
+          const mm = match[2];
+          const parsed = new Date(`${slot.date}T${hh}:${mm}:00-05:00`);
+          if (!Number.isNaN(parsed.getTime())) {
+            startDate = parsed;
+          }
+        }
+      }
+    }
+
+    if (!startDate) {
+      return null;
+    }
+
+    const endDate = new Date(startDate.getTime() + safeDuration * 60 * 1000);
+    return {
+      startTime: startDate.toISOString(),
+      endTime: endDate.toISOString(),
+    };
+  }
+
+  /**
+   * Confirma y crea directamente la cita médica usando el horario preseleccionado desde el Dashboard
+   */
+  bookPreselectedSlot(
+    ctx: IBookingContext,
+    slot: IPreselectedSlot,
+    notes?: string
+  ): Observable<IApiResponse<unknown>> {
+    const window = this.resolvePreselectedSlotWindow(slot, ctx.procedure.duracionStandar || 45);
+    if (!window) {
+      return throwError(
+        () =>
+          new Error(
+            `El horario preseleccionado (${slot.label}) no contiene una fecha y hora válidas.`
+          )
+      );
+    }
+
+    const patientFullName = `${ctx.patient.nombre} ${ctx.patient.apellidos}`.trim();
+    const knownDoctor = this.#availableProfessionals().find((p) => p.cedula === ctx.doctor.cedula);
+    const resolvedDoctor = knownDoctor ?? ctx.doctor;
+
+    const body: ICreateAppointmentBody = {
+      doctorEmail: resolvedDoctor.email,
+      doctorCedula: resolvedDoctor.cedula,
+      patientNationalId: ctx.patient.cedula,
+      patientFullName,
+      patientEmail: ctx.patient.correo,
+      patientPhone: ctx.patient.celular,
+      procedureId: ctx.procedure.idProcedimiento,
+      procedureName: ctx.procedure.nombreProcedimiento,
+      startTime: window.startTime,
+      endTime: window.endTime,
+      ...(notes ? { notes } : {}),
+    };
+
+    return this.confirmBooking(body).pipe(
+      tap(() => {
+        this.clearPreselectedSlot();
+        this.clearBookingContext();
+        this.refreshCalendar();
+        this.#bookingSuccess$.next();
+      })
+    );
   }
 
   /**
@@ -740,6 +849,7 @@ export class AppointmentLogicService {
    */
   public resetState(): void {
     this.#bookingContext.set(null);
+    this.#preselectedSlot.set(null);
     this._patientHistory.set(null);
     this.#isNewPatient.set(false);
     this._procedures.set([]);

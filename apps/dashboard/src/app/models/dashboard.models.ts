@@ -104,6 +104,15 @@ export interface IDashboardTimeRow {
   readonly layers: readonly IDashboardDoctorCell[];
 }
 
+/** Metadatos completos de un próximo espacio disponible en el Dashboard */
+export interface INextAvailableSlot {
+  readonly label: string;
+  readonly date: string;
+  readonly startTime: string;
+  readonly endTime: string;
+  readonly display: string;
+}
+
 /** Resumen de KPIs de citas del mes activo con títulos dinámicos */
 export interface IDashboardMonthlyKpis {
   readonly confirmedCount: number;
@@ -116,6 +125,7 @@ export interface IDashboardMonthlyKpis {
   readonly scheduledTitle: string;
   readonly nextAvailableDate: string;
   readonly nextAvailableDates: readonly string[];
+  readonly nextAvailableSlots: readonly INextAvailableSlot[];
   readonly weekRangeLabel?: string;
 }
 

@@ -72,6 +72,16 @@ export class StepProcedureSelectionComponent {
   readonly dates = input<AvailableDate[]>([]);
 
   /**
+   * Cédula del profesional preseleccionado desde el Dashboard (opcional)
+   */
+  readonly preselectedDoctorCedula = input<string | null>(null);
+
+  /**
+   * Etiqueta legible del horario preseleccionado (ej. '08/12/2026 - 8:00 am')
+   */
+  readonly preselectedSlotLabel = input<string | null>(null);
+
+  /**
    * Evento emitido al confirmar el agendamiento
    */
   readonly submitAppointment = output<void>();
@@ -85,6 +95,11 @@ export class StepProcedureSelectionComponent {
    * Evento emitido al pulsar 'Ver calendario' sobre un profesional específico
    */
   readonly viewCalendar = output<IProfessionalSummary>();
+
+  /**
+   * Evento emitido al confirmar directamente el horario preseleccionado desde el Dashboard
+   */
+  readonly confirmPreselectedSlot = output<IProfessionalSummary>();
 
   /**
    * Control local para búsqueda y autocompletado de procedimiento
@@ -142,6 +157,43 @@ export class StepProcedureSelectionComponent {
     const apellidos = patient?.apellidos ?? '';
     return `Se consultará con los profesionales disponibles pueden realizar el procedimiento ${procName} y se agendará llamada al paciente ${nombre} ${apellidos}`.trim();
   });
+
+  /**
+   * Lista de médicos priorizando primero al profesional preseleccionado desde el Dashboard
+   */
+  readonly orderedDoctors = computed<readonly IProfessionalSummary[]>(() => {
+    const list = this.doctors();
+    const targetCedula = this.preselectedDoctorCedula();
+    if (!targetCedula) return list;
+
+    const matched = list.find((d) => d.cedula === targetCedula);
+    if (!matched) return list;
+
+    return [matched, ...list.filter((d) => d.cedula !== targetCedula)];
+  });
+
+  /**
+   * Indica si el profesional elegido en el Dashboard no realiza el procedimiento actual
+   */
+  readonly preselectedDoctorMismatch = computed<boolean>(() => {
+    const label = this.preselectedSlotLabel();
+    const targetCedula = this.preselectedDoctorCedula();
+    const list = this.doctors();
+    if (!label || !targetCedula || !this.doctorsLoaded() || list.length === 0) {
+      return false;
+    }
+    return !list.some((d) => d.cedula === targetCedula);
+  });
+
+  /**
+   * Determina si un profesional puede confirmar directamente el horario preseleccionado
+   */
+  canConfirmPreselectedFor(doctor: IProfessionalSummary): boolean {
+    const label = this.preselectedSlotLabel();
+    if (!label) return false;
+    const targetCedula = this.preselectedDoctorCedula();
+    return !targetCedula || doctor.cedula === targetCedula;
+  }
 
   /**
    * Filtro computado puro para autocompletar contra el catálogo de procedimientos
