@@ -25,4 +25,5 @@ export interface IPreselectedSlot {
   label: string;
   doctorCedula?: string;
   doctorName?: string;
+  doctorEmail?: string;
 }

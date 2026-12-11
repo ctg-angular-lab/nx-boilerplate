@@ -61,6 +61,7 @@ export class RemoteEntryComponent implements OnInit, OnDestroy {
     const labelParam = queryParamMap?.get('label');
     const doctorCedulaParam = queryParamMap?.get('doctorCedula');
     const doctorNameParam = queryParamMap?.get('doctorName');
+    const doctorEmailParam = queryParamMap?.get('doctorEmail');
 
     if (dateParam && (startTimeParam || labelParam)) {
       const [year, month, day] = dateParam.split('-');
@@ -78,6 +79,7 @@ export class RemoteEntryComponent implements OnInit, OnDestroy {
         label: labelParam || fallbackLabel,
         ...(doctorCedulaParam ? { doctorCedula: doctorCedulaParam } : {}),
         ...(doctorNameParam ? { doctorName: doctorNameParam } : {}),
+        ...(doctorEmailParam ? { doctorEmail: doctorEmailParam } : {}),
       });
     } else if (dateParam) {
       this.confirmacionService.setSelectedDate(dateParam);

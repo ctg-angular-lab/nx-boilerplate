@@ -45,9 +45,20 @@ export class AgendarModalComponent {
   readonly isTentativeView = signal<boolean>(Boolean(this.data?.isTentativeView));
   readonly colorId = signal<string | null>(this.data?.colorId ?? null);
   readonly initialNotes = signal<string>(this.data?.notes || '');
-  readonly subtitle = computed(() =>
-    this.isTentativeView() ? 'Cita pendiente de Confirmacion' : 'Confirma los detalles de tu cita médica'
+  readonly slotStatus = signal<string | null>(
+    this.data?.slotStatus ?? (this.data?.isTentativeView ? 'TENTATIVE' : null)
   );
+  readonly isConfirmedStatus = computed(() => this.slotStatus() === 'CONFIRMED');
+  readonly isTentativeStatus = computed(() => this.slotStatus() === 'TENTATIVE');
+
+  readonly subtitle = computed(() => {
+    if (this.isConfirmedStatus()) {
+      return 'Cita confirmada';
+    }
+    return this.isTentativeView()
+      ? 'Cita pendiente de Confirmacion'
+      : 'Confirma los detalles de tu cita médica';
+  });
 
   readonly title = signal<string>(this.data?.title?.trim() || 'Consulta de Evaluación');
   readonly dateRange = signal<string>(this.data?.dateRange || '');
@@ -60,10 +71,6 @@ export class AgendarModalComponent {
 
   readonly startTime = signal<string | null>(this.data?.startTime ?? null);
   readonly endTime = signal<string | null>(this.data?.endTime ?? null);
-  readonly slotStatus = signal<string | null>(
-    this.data?.slotStatus ?? (this.data?.isTentativeView ? 'TENTATIVE' : null)
-  );
-  readonly isTentativeStatus = computed(() => this.slotStatus() === 'TENTATIVE');
 
   readonly showNotesField = signal<boolean>(false);
   readonly notesControl = new FormControl<string>('', {
@@ -205,6 +212,14 @@ export class AgendarModalComponent {
     const result: AgendarModalResult = {
       agendar: false,
       goToConfirmationTab: true,
+    };
+    this.dialogRef.close(result);
+  }
+
+  onStartHistory(): void {
+    const result: AgendarModalResult = {
+      agendar: false,
+      startHistory: true,
     };
     this.dialogRef.close(result);
   }

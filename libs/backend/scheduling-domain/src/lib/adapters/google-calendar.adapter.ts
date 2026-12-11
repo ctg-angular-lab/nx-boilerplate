@@ -134,15 +134,36 @@ export class GoogleCalendarAdapter implements ICalendarProvider {
     return { client: this.calendarClient, delegated: false };
   }
 
-  /** Detecta que Google rechazó el refresh token (revocado, expirado o inválido) */
+  /** Detecta que Google rechazó el refresh token (revocado, expirado o sin scopes de Calendar) */
   private isRevokedTokenError(error: unknown): boolean {
     const err = error as {
       message?: string;
-      response?: { data?: { error?: string } };
+      response?: {
+        data?: {
+          error?:
+            | string
+            | {
+                status?: string;
+                message?: string;
+                errors?: Array<{ reason?: string }>;
+              };
+        };
+      };
     };
+    const msg = typeof err?.message === 'string' ? err.message.toLowerCase() : '';
+    const dataErr = err?.response?.data?.error;
+    const hasInsufficientReason =
+      typeof dataErr === 'object' &&
+      dataErr !== null &&
+      (dataErr.status === 'PERMISSION_DENIED' ||
+        dataErr.errors?.some((e) => e.reason === 'insufficientPermissions') === true);
+
     return (
-      err?.response?.data?.error === 'invalid_grant' ||
-      (typeof err?.message === 'string' && err.message.includes('invalid_grant'))
+      dataErr === 'invalid_grant' ||
+      msg.includes('invalid_grant') ||
+      msg.includes('insufficient authentication scopes') ||
+      msg.includes('access_token_scope_insufficient') ||
+      hasInsufficientReason
     );
   }
 

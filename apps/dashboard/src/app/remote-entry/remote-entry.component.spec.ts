@@ -203,6 +203,7 @@ describe('RemoteEntryComponent', () => {
         label: expectedNextSlotLabel,
         doctorCedula: '1001',
         doctorName: 'Dr(a). Alejandro Gómez',
+        doctorEmail: 'alejandro@clinica.com',
       }),
     });
 

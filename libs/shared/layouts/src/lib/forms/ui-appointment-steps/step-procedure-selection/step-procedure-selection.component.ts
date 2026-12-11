@@ -77,6 +77,11 @@ export class StepProcedureSelectionComponent {
   readonly preselectedDoctorCedula = input<string | null>(null);
 
   /**
+   * Nombre del profesional preseleccionado desde el Dashboard (opcional)
+   */
+  readonly preselectedDoctorName = input<string | null>(null);
+
+  /**
    * Etiqueta legible del horario preseleccionado (ej. '08/12/2026 - 8:00 am')
    */
   readonly preselectedSlotLabel = input<string | null>(null);
@@ -100,6 +105,11 @@ export class StepProcedureSelectionComponent {
    * Evento emitido al confirmar directamente el horario preseleccionado desde el Dashboard
    */
   readonly confirmPreselectedSlot = output<IProfessionalSummary>();
+
+  /**
+   * Evento emitido al pulsar 'Confirmación de cita' cuando ya existe médico, fecha y hora preseleccionados
+   */
+  readonly confirmDirectAppointment = output<void>();
 
   /**
    * Control local para búsqueda y autocompletado de procedimiento

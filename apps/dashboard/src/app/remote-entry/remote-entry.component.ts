@@ -208,6 +208,9 @@ export class RemoteEntryComponent implements OnInit, OnDestroy {
     if (activeDoctor?.cedula) {
       queryParams['doctorCedula'] = activeDoctor.cedula;
       queryParams['doctorName'] = activeDoctor.fullName;
+      if (activeDoctor.email) {
+        queryParams['doctorEmail'] = activeDoctor.email;
+      }
     }
 
     this.router.navigate(['/agendador-citas'], { queryParams });
@@ -337,6 +340,12 @@ export class RemoteEntryComponent implements OnInit, OnDestroy {
         }
         if (cell.doctorCedula) {
           queryParams['doctorCedula'] = cell.doctorCedula;
+          const matchedDoc = this.state
+            .doctors()
+            .find((d) => d.cedula === cell.doctorCedula);
+          if (matchedDoc?.email) {
+            queryParams['doctorEmail'] = matchedDoc.email;
+          }
         }
         if (cell.doctorName) {
           queryParams['doctorName'] = cell.doctorName;

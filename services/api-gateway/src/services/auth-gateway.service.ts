@@ -198,7 +198,12 @@ export class AuthGatewayService {
         givenName = userInfo.data.given_name || '';
         familyName = userInfo.data.family_name || '';
         picture = userInfo.data.picture || undefined;
-        refreshToken = tokens.refresh_token || undefined;
+
+        const grantedScopes = tokens.scope ? tokens.scope.split(' ') : [];
+        const hasCalendarScope =
+          grantedScopes.includes(GOOGLE_CALENDAR_EVENTS_SCOPE) ||
+          grantedScopes.includes('https://www.googleapis.com/auth/calendar');
+        refreshToken = hasCalendarScope ? tokens.refresh_token || undefined : undefined;
       } else {
         // Modo Desarrollo / Mock para pruebas sin credenciales reales de Google Cloud
         this.logger.warn(

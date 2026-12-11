@@ -27,10 +27,42 @@
     }
   </mat-form-field>
 
-  <!-- Selección de Horarios y Fechas Disponibles / Lista de Espera -->
+  <!-- Selección de Horarios y Fechas Disponibles / Confirmación Directa / Lista de Espera -->
   @if (form().get('procedimientoId')?.value) {
     <section class="available-slots-section">
-      @if (doctorsLoaded() && doctors().length === 0) {
+      @if (preselectedSlotLabel(); as slotLabel) {
+        <mat-card class="profesional-disponible profesional-disponible--preselected">
+          <div class="profesional-disponible__foto">
+            <div class="profesional-disponible__avatar">
+              <span class="material-symbols-outlined">event_available</span>
+            </div>
+          </div>
+
+          <div class="profesional-disponible__info">
+            <h5 class="profesional-disponible__nombre">
+              {{ preselectedDoctorName() || 'Profesional seleccionado' }}
+            </h5>
+            <span class="profesional-disponible__profesion">{{ selectedProcedureName() }}</span>
+            <span class="profesional-disponible__slot-chip">
+              <span class="material-symbols-outlined">schedule</span>
+              {{ slotLabel }}
+            </span>
+          </div>
+
+          <div class="profesional-disponible__acciones">
+            <button
+              mat-flat-button
+              color="primary"
+              type="button"
+              class="btn-agendar-preseleccion"
+              (click)="confirmDirectAppointment.emit()"
+            >
+              <span class="material-symbols-outlined">check_circle</span>
+              Confirmación de cita
+            </button>
+          </div>
+        </mat-card>
+      } @else if (doctorsLoaded() && doctors().length === 0) {
         <!-- Card: Entrar en lista de espera cuando la consulta de doctores no tiene registros -->
         <mat-card class="waitlist-card">
           <mat-card-content class="waitlist-card__content">

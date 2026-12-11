@@ -109,10 +109,12 @@
           [patientInfo]="patientInfo()"
           [dates]="availableDates()"
           [preselectedDoctorCedula]="appointmentLogic.preselectedSlot()?.doctorCedula ?? null"
+          [preselectedDoctorName]="preselectedDoctorName()"
           [preselectedSlotLabel]="appointmentLogic.preselectedSlot()?.label ?? null"
           (joinWaitlist)="onWaitlistRequested()"
           (viewCalendar)="onViewCalendar($event)"
           (confirmPreselectedSlot)="onConfirmPreselectedSlot($event)"
+          (confirmDirectAppointment)="onConfirmDirectAppointment()"
         />
       </div>
     </mat-step>

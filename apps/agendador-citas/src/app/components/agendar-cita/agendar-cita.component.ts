@@ -135,6 +135,21 @@ export class AgendarCitaComponent {
     };
   });
 
+  readonly preselectedDoctorName = computed<string | null>(() => {
+    const slot = this.appointmentLogic.preselectedSlot();
+    if (!slot) return null;
+    if (slot.doctorName?.trim()) return slot.doctorName.trim();
+    if (slot.doctorCedula) {
+      const found = this.appointmentLogic
+        .availableProfessionals()
+        .find((d) => d.cedula === slot.doctorCedula);
+      if (found) {
+        return `Dr(a). ${found.nombres} ${found.apellidos}`.trim();
+      }
+    }
+    return null;
+  });
+
   constructor() {
     this.appointmentLogic.fetchAreaCodes();
 
@@ -414,6 +429,54 @@ export class AgendarCitaComponent {
     this.appointmentLogic.clearPreselectedSlot();
   }
 
+  onConfirmDirectAppointment(): void {
+    const slot = this.appointmentLogic.preselectedSlot();
+    if (!slot) return;
+
+    const step3 = this.step3Group.getRawValue();
+    const procId = step3.procedimientoId;
+
+    const procedure = this.procedures().find(
+      (p) => p.idProcedimiento === procId || (p as unknown as { id?: string }).id === procId
+    );
+    if (!procedure) return;
+
+    const doctor = this.resolvePreselectedDoctor(slot);
+    if (!doctor) return;
+
+    this.openDirectBookingModal(procedure, doctor, slot);
+  }
+
+  private resolvePreselectedDoctor(slot: IPreselectedSlot): IProfessionalSummary | null {
+    const allDocs = this.appointmentLogic.availableProfessionals();
+    if (slot.doctorCedula) {
+      const byCatalog = allDocs.find((d) => d.cedula === slot.doctorCedula);
+      if (byCatalog) return byCatalog;
+
+      const byProc = this.procedureDoctors().find((d) => d.cedula === slot.doctorCedula);
+      if (byProc) return byProc;
+
+      if (slot.doctorEmail) {
+        const cleanName = (slot.doctorName || '').replace(/^Dr\(a\)\.\s*/i, '').trim();
+        const parts = cleanName.split(/\s+/).filter(Boolean);
+        return {
+          cedula: slot.doctorCedula,
+          nombres: parts[0] || cleanName || 'Profesional',
+          apellidos: parts.slice(1).join(' '),
+          email: slot.doctorEmail,
+          profesion: '',
+          horarioTrabajo: {
+            diasLaborales: [],
+            horaInicio: '08:00',
+            horaFin: '18:00',
+          },
+        };
+      }
+    }
+
+    return this.appointmentLogic.activeProfessional() ?? allDocs[0] ?? null;
+  }
+
   onConfirmPreselectedSlot(doctor: IProfessionalSummary): void {
     const slot = this.appointmentLogic.preselectedSlot();
     if (!slot) {
@@ -475,9 +538,10 @@ export class AgendarCitaComponent {
           this.confirmacionService.setSelectedDate(slot.date);
           this.openSuccessModal();
         },
-        error: (err) => {
+        error: (err: unknown) => {
           console.error('Error agendando la cita en horario preseleccionado:', err);
-          this.openSlotUnavailableModal(ctx);
+          const backendMessage = (err as { error?: { message?: string } })?.error?.message;
+          this.openSlotUnavailableModal(ctx, backendMessage);
         },
       });
     });
@@ -497,14 +561,19 @@ export class AgendarCitaComponent {
     });
   }
 
-  private openSlotUnavailableModal(ctx: {
-    patient: IBookingPatient;
-    procedure: IProcedure;
-    doctor: IProfessionalSummary;
-  }): void {
+  private openSlotUnavailableModal(
+    ctx: {
+      patient: IBookingPatient;
+      procedure: IProcedure;
+      doctor: IProfessionalSummary;
+    },
+    backendMessage?: string
+  ): void {
     const modalData: ConfirmationModalData<boolean> = {
-      title: 'Horario no disponible',
-      text: 'No fue posible agendar en el horario preseleccionado (puede haber sido ocupado recientemente). ¿Deseas ver el calendario del profesional para elegir otro espacio?',
+      title: 'No se pudo confirmar la cita',
+      text:
+        backendMessage ||
+        'No fue posible agendar en el horario preseleccionado (puede haber sido ocupado recientemente). ¿Deseas ver el calendario del profesional para elegir otro espacio?',
       actions: [
         { label: 'Cancelar', color: 'default', value: false },
         { label: 'Ver calendario', color: 'primary', value: true },
