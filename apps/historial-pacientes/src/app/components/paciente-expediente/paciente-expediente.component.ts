@@ -57,6 +57,7 @@ export class PacienteExpedienteComponent {
   readonly estadoRegistroTemplate = viewChild<TemplateRef<{ $implicit: IClinicalRecordRow }>>('estadoRegistroTpl');
 
   readonly selectedPatient = this.service.selectedPatient;
+  readonly openedFromDashboard = this.service.openedFromDashboard;
   readonly isComplete = computed(() => isDemographicComplete(this.selectedPatient()));
 
   readonly recordColumns: TableColumnDef<IClinicalRecordRow>[] = [

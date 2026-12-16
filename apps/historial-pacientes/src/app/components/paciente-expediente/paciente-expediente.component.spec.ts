@@ -21,6 +21,7 @@ describe('PacienteExpedienteComponent', () => {
   let fixture: ComponentFixture<PacienteExpedienteComponent>;
   let mockHistorialService: {
     selectedPatient: ReturnType<typeof signal<IPatientHistory | null>>;
+    openedFromDashboard: ReturnType<typeof signal<boolean>>;
     clinicalRecordRows: ReturnType<typeof signal<IClinicalRecordRow[]>>;
     isLoadingRecords: ReturnType<typeof signal<boolean>>;
     clearSelectedPatient: ReturnType<typeof vi.fn>;
@@ -94,6 +95,7 @@ describe('PacienteExpedienteComponent', () => {
   beforeEach(async () => {
     mockHistorialService = {
       selectedPatient: signal<IPatientHistory | null>(null),
+      openedFromDashboard: signal<boolean>(false),
       clinicalRecordRows: signal<IClinicalRecordRow[]>([]),
       isLoadingRecords: signal<boolean>(false),
       clearSelectedPatient: vi.fn(),
@@ -142,9 +144,21 @@ describe('PacienteExpedienteComponent', () => {
     it('should render patient header and records table', () => {
       const compiled = fixture.nativeElement as HTMLElement;
       expect(compiled.querySelector('.patient-hero-card')).toBeTruthy();
+      expect(compiled.querySelector('.back-btn')).toBeTruthy();
       expect(compiled.querySelector('.patient-name')?.textContent).toContain(
         'Carlos Duarte'
       );
+      expect(
+        compiled.querySelector('.records-header__actions button')?.textContent
+      ).toContain('Nueva Historia Clínica');
+    });
+
+    it('should hide "Volver al Directorio" button when opened from Dashboard', () => {
+      mockHistorialService.openedFromDashboard.set(true);
+      fixture.detectChanges();
+
+      const compiled = fixture.nativeElement as HTMLElement;
+      expect(compiled.querySelector('.back-btn')).toBeNull();
     });
 
     it('should open ClinicalRecordDetailComponent on view-record action', () => {

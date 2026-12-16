@@ -22,15 +22,17 @@
       <!-- Cabecera del Expediente del Paciente -->
       <header class="patient-hero-card">
         <div class="hero-top">
-          <button
-            mat-stroked-button
-            type="button"
-            class="back-btn"
-            (click)="onVolverAlDirectorio()"
-          >
-            <span class="material-symbols-outlined">arrow_back</span>
-            Volver al Directorio
-          </button>
+          @if (!openedFromDashboard()) {
+            <button
+              mat-stroked-button
+              type="button"
+              class="back-btn"
+              (click)="onVolverAlDirectorio()"
+            >
+              <span class="material-symbols-outlined">arrow_back</span>
+              Volver al Directorio
+            </button>
+          }
 
           <span
             class="chip-status"
@@ -157,7 +159,7 @@
                 (click)="onNuevaAtencionManual()"
               >
                 <span class="material-symbols-outlined">note_add</span>
-                Nueva Atención Manual
+                Nueva Historia Clínica
               </button>
             </div>
           </div>

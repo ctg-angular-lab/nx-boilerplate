@@ -292,6 +292,24 @@ export class RemoteEntryComponent implements OnInit, OnDestroy {
             date: formatDateYMD(activeDate),
           },
         });
+        return;
+      }
+
+      if (result?.startHistory) {
+        const patientCedula = patientData?.cedula?.trim() || undefined;
+        const patientName =
+          [patientData?.nombre, patientData?.apellidos]
+            .filter(Boolean)
+            .join(' ')
+            .trim() || undefined;
+
+        this.router.navigate(['/historial-pacientes'], {
+          state: {
+            startHistory: true,
+            patientCedula,
+            patientName,
+          },
+        });
       }
     });
   }
