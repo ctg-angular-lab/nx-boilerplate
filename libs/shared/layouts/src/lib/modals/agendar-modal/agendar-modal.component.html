@@ -149,6 +149,7 @@
           type="button"
           mat-stroked-button
           class="action-btn start-history-btn"
+          [disabled]="!isWithinAppointmentWindow()"
           (click)="onStartHistory()"
         >
           <mat-icon class="material-symbols-outlined">clinical_notes</mat-icon>

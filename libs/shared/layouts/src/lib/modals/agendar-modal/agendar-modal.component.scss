@@ -476,19 +476,40 @@
 
   .modal-actions {
     .action-btn.start-history-btn {
-      --mat-button-outlined-label-text-color: var(--app-color-success);
-      --mat-button-outlined-outline-color: var(--app-color-success);
-      --mdc-outlined-button-label-text-color: var(--app-color-success);
-      --mdc-outlined-button-outline-color: var(--app-color-success);
-      background-color: var(--sys-color-surface-container-lowest);
-      color: var(--app-color-success);
-      border: 1px solid var(--app-color-success);
+      &:not(:disabled) {
+        --mat-button-outlined-label-text-color: var(--app-color-success);
+        --mat-button-outlined-outline-color: var(--app-color-success);
+        --mdc-outlined-button-label-text-color: var(--app-color-success);
+        --mdc-outlined-button-outline-color: var(--app-color-success);
+        background-color: var(--sys-color-surface-container-lowest);
+        color: var(--app-color-success);
+        border: 1px solid var(--app-color-success);
 
-      &:hover,
-      &:active {
-        background-color: var(--app-color-success-container);
-        border-color: var(--app-color-success);
-        color: var(--app-color-on-success-container);
+        &:hover,
+        &:active {
+          background-color: var(--app-color-success-container);
+          border-color: var(--app-color-success);
+          color: var(--app-color-on-success-container);
+        }
+      }
+
+      &:disabled {
+        --mat-button-outlined-disabled-label-text-color: color-mix(
+          in srgb,
+          var(--sys-color-on-surface) 38%,
+          transparent
+        );
+        --mat-button-outlined-disabled-outline-color: var(--sys-color-outline-variant);
+        --mdc-outlined-button-disabled-label-text-color: color-mix(
+          in srgb,
+          var(--sys-color-on-surface) 38%,
+          transparent
+        );
+        --mdc-outlined-button-disabled-outline-color: var(--sys-color-outline-variant);
+        background-color: var(--sys-color-surface-container);
+        color: color-mix(in srgb, var(--sys-color-on-surface) 38%, transparent);
+        border: 1px solid var(--sys-color-outline-variant);
+        cursor: not-allowed;
       }
     }
   }

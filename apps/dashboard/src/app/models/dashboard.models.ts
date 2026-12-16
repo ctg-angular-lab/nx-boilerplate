@@ -92,6 +92,9 @@ export interface IDashboardDoctorCell {
   readonly durationMinutes?: number;
   readonly timeRangeLabel?: string;
   readonly spanRatio?: number;
+  readonly topOffsetPercent?: number;
+  readonly slotStartMinutes?: number;
+  readonly slotEndMinutes?: number;
   readonly isContinuation?: boolean;
   readonly geometry: IOverlayGeometry;
 }

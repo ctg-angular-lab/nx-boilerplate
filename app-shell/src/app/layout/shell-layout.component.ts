@@ -1,5 +1,13 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectionStrategy, Component, DestroyRef, effect, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  inject,
+  signal,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterModule } from '@angular/router';
 import { catchError, filter, finalize, of } from 'rxjs';
@@ -10,7 +18,12 @@ import { MatToolbarModule } from '@angular/material/toolbar';
 import { MatListModule } from '@angular/material/list';
 import { MatDialog } from '@angular/material/dialog';
 import { ApiClientService, CalendarLinkService, SessionStateService } from '@nx-boilerplate/data-access';
-import { ConfirmationModalComponent, ConfirmationModalData } from '@nx-boilerplate/layouts';
+import {
+  BreadcrumbItem,
+  BreadcrumbsComponent,
+  ConfirmationModalComponent,
+  ConfirmationModalData,
+} from '@nx-boilerplate/layouts';
 
 export const RELINK_DISMISSED_KEY = 'calendar_relink_dismissed';
 export const OAUTH_STATE_KEY = 'oauth_state';
@@ -31,6 +44,7 @@ interface MfeRoute {
     MatButtonModule,
     MatIconModule,
     MatListModule,
+    BreadcrumbsComponent,
   ],
   selector: 'app-shell-layout',
   templateUrl: './shell-layout.component.html',
@@ -47,11 +61,22 @@ export class ShellLayoutComponent {
 
   readonly isSidenavOpen = signal<boolean>(false);
   readonly isLoggingOut = signal<boolean>(false);
+  readonly #routeBreadcrumbs = signal<readonly BreadcrumbItem[]>([]);
 
   readonly currentUser = this.sessionState.currentUser;
   readonly currentWorkspace = this.sessionState.currentWorkspace;
   readonly isAuthenticated = this.sessionState.isAuthenticated;
   readonly needsCalendarRelink = this.sessionState.needsCalendarRelink;
+
+  readonly breadcrumbs = computed<readonly BreadcrumbItem[]>(() => {
+    const clinicName =
+      this.currentWorkspace()?.nombre_consultorio?.trim() || 'Dras Botero';
+    const rootCrumb: BreadcrumbItem = {
+      label: clinicName,
+      route: '/dashboard',
+    };
+    return [rootCrumb, ...this.#routeBreadcrumbs()];
+  });
 
   readonly mfeRoutes = signal<MfeRoute[]>([
     { path: '/dashboard', label: 'Dashboard', icon: 'dashboard' },
@@ -91,6 +116,8 @@ export class ShellLayoutComponent {
       }
     });
 
+    this.#routeBreadcrumbs.set(this.extractRouteBreadcrumbs());
+
     this.router.events
       .pipe(
         filter((event): event is NavigationEnd => event instanceof NavigationEnd),
@@ -98,7 +125,41 @@ export class ShellLayoutComponent {
       )
       .subscribe(() => {
         this.closeSidenav();
+        this.#routeBreadcrumbs.set(this.extractRouteBreadcrumbs());
       });
+  }
+
+  private extractRouteBreadcrumbs(): readonly BreadcrumbItem[] {
+    const crumbs: BreadcrumbItem[] = [];
+    let current = this.router.routerState?.snapshot?.root ?? null;
+    let accumulatedUrl = '';
+
+    while (current) {
+      const primaryChild = current.children.find((child) => child.outlet === 'primary');
+      if (!primaryChild) {
+        break;
+      }
+
+      const segments = primaryChild.url.map((s) => s.path).filter(Boolean);
+      if (segments.length > 0) {
+        accumulatedUrl += `/${segments.join('/')}`;
+      }
+
+      const label = primaryChild.data?.['breadcrumb'];
+      if (typeof label === 'string' && label.trim()) {
+        const normalized = label.trim();
+        if (crumbs[crumbs.length - 1]?.label !== normalized) {
+          crumbs.push({
+            label: normalized,
+            route: accumulatedUrl || undefined,
+          });
+        }
+      }
+
+      current = primaryChild;
+    }
+
+    return crumbs;
   }
 
   toggleSidenav(): void {

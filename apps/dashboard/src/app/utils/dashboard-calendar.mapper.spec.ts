@@ -236,6 +236,78 @@ describe('dashboard-calendar.mapper', () => {
       expect(row0800?.layers[0].procedureTitle).toBeUndefined();
       expect(row0830?.layers[0].status).toBe('CONFIRMED');
       expect(row0830?.layers[0].procedureTitle).toBe('Control Dermatológico');
+      expect(row0830?.layers[0].topOffsetPercent).toBe(50);
+    });
+
+    it('debe posicionar citas consecutivas en :45/:15 sin ocultar ninguna y extender la grilla después de las 18:00', () => {
+      const testDate = new Date('2026-12-11T10:00:00-05:00');
+      const lateAfternoonAvailability: Record<string, IDayAvailability[]> = {
+        '1001': [
+          {
+            date: '2026-12-11',
+            dayName: 'Viernes',
+            isCalendarSynced: true,
+            isWorkingDay: true,
+            slots: [
+              {
+                startTime: '2026-12-11T21:45:00.000Z', // 16:45 COT
+                endTime: '2026-12-11T22:15:00.000Z',   // 17:15 COT
+                display: '16:45 - 17:15',
+                durationMinutes: 30,
+                colorId: '10',
+                isBookable: false,
+                status: 'CONFIRMED',
+                title: 'Cita 4:45pm',
+              },
+              {
+                startTime: '2026-12-11T22:15:00.000Z', // 17:15 COT
+                endTime: '2026-12-11T22:45:00.000Z',   // 17:45 COT
+                display: '17:15 - 17:45',
+                durationMinutes: 30,
+                colorId: '5',
+                isBookable: false,
+                status: 'TENTATIVE',
+                title: 'Cita 5:15pm',
+              },
+              {
+                startTime: '2026-12-11T22:45:00.000Z', // 17:45 COT
+                endTime: '2026-12-11T23:15:00.000Z',   // 18:15 COT
+                display: '17:45 - 18:15',
+                durationMinutes: 30,
+                colorId: '5',
+                isBookable: false,
+                status: 'TENTATIVE',
+                title: 'Cita 5:45pm',
+              },
+            ],
+          },
+        ],
+      };
+
+      const rows = buildTimeGridRows(testDate, [mockDoctor], lateAfternoonAvailability);
+
+      const row1630 = rows.find((r) => r.timeLabel === '16:30');
+      const row1700 = rows.find((r) => r.timeLabel === '17:00');
+      const row1730 = rows.find((r) => r.timeLabel === '17:30');
+      const row1800 = rows.find((r) => r.timeLabel === '18:00');
+
+      expect(row1630?.layers[0].status).toBe('CONFIRMED');
+      expect(row1630?.layers[0].procedureTitle).toBe('Cita 4:45pm');
+      expect(row1630?.layers[0].topOffsetPercent).toBe(50);
+      expect(row1630?.layers[0].slotStartMinutes).toBe(16 * 60 + 45);
+      expect(row1630?.layers[0].slotEndMinutes).toBe(17 * 60 + 15);
+
+      expect(row1700?.layers[0].status).toBe('SCHEDULED');
+      expect(row1700?.layers[0].procedureTitle).toBe('Cita 5:15pm');
+      expect(row1700?.layers[0].topOffsetPercent).toBe(50);
+      expect(row1700?.layers[0].isContinuation).toBe(false);
+
+      expect(row1730?.layers[0].status).toBe('SCHEDULED');
+      expect(row1730?.layers[0].procedureTitle).toBe('Cita 5:45pm');
+      expect(row1730?.layers[0].topOffsetPercent).toBe(50);
+
+      expect(row1800).toBeDefined();
+      expect(row1800?.layers[0].isContinuation).toBe(true);
     });
   });
 

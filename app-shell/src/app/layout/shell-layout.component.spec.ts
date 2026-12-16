@@ -1,3 +1,4 @@
+import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { provideRouter, Router } from '@angular/router';
@@ -10,6 +11,9 @@ import {
   RELINK_DISMISSED_KEY,
   ShellLayoutComponent,
 } from './shell-layout.component';
+
+@Component({ template: '', standalone: true })
+class DummyMfeComponent {}
 
 describe('ShellLayoutComponent (Portal Layout)', () => {
   let component: ShellLayoutComponent;
@@ -46,7 +50,18 @@ describe('ShellLayoutComponent (Portal Layout)', () => {
       imports: [ShellLayoutComponent],
       providers: [
         provideNoopAnimations(),
-        provideRouter([]),
+        provideRouter([
+          {
+            path: 'dashboard',
+            component: DummyMfeComponent,
+            data: { breadcrumb: 'Dashboard' },
+          },
+          {
+            path: 'agendador-citas',
+            component: DummyMfeComponent,
+            data: { breadcrumb: 'Agendador de Citas' },
+          },
+        ]),
         provideHttpClient(),
         provideHttpClientTesting(),
         SessionStateService,
@@ -158,5 +173,32 @@ describe('ShellLayoutComponent (Portal Layout)', () => {
     });
 
     expect(component.needsCalendarRelink()).toBe(true);
+  });
+
+  it('debe renderizar lib-breadcrumbs con nombre_consultorio enlazado a /dashboard y actualizar el módulo al navegar', async () => {
+    sessionState.setSession(mockActiveSession);
+    await router.navigateByUrl('/dashboard');
+    fixture.detectChanges();
+
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(compiled.textContent).not.toContain('Panel de Control Principal');
+
+    const rootLink = compiled.querySelector('lib-breadcrumbs a.breadcrumbs__link') as HTMLAnchorElement;
+    expect(rootLink).not.toBeNull();
+    expect(rootLink.textContent?.trim()).toBe('Clínica Botero');
+    expect(rootLink.getAttribute('href')).toBe('/dashboard');
+    expect(compiled.querySelector('lib-breadcrumbs .breadcrumbs__current')?.textContent?.trim()).toBe(
+      'Dashboard'
+    );
+    expect(compiled.querySelector('lib-breadcrumbs .breadcrumbs__separator')?.textContent?.trim()).toBe(
+      'chevron_right'
+    );
+
+    await router.navigateByUrl('/agendador-citas');
+    fixture.detectChanges();
+
+    expect(compiled.querySelector('lib-breadcrumbs .breadcrumbs__current')?.textContent?.trim()).toBe(
+      'Agendador de Citas'
+    );
   });
 });

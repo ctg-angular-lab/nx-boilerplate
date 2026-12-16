@@ -63,7 +63,7 @@ export function timeStringToMinutes(timeStr: string): number {
 }
 
 /**
- * Extrae minutos desde las 00:00 (en hora local de Colombia UTC-5) a partir de una fecha ISO UTC, ISO local o string 'HH:mm'
+ * Extrae minutos desde las 00:00 (en la zona horaria local del navegador) a partir de una fecha ISO UTC, ISO local o string 'HH:mm'
  */
 export function isoOrTimeToMinutes(value: string): number {
   if (!value) return 0;
@@ -77,15 +77,19 @@ export function isoOrTimeToMinutes(value: string): number {
     if (hasExplicitTz) {
       const parsed = new Date(value);
       if (!Number.isNaN(parsed.getTime())) {
-        // Convertir instante UTC a hora oficial de Colombia (UTC-5)
-        const cotMs = parsed.getTime() - 5 * 60 * 60 * 1000;
-        const cotTimeStr = new Date(cotMs).toISOString().substring(11, 16);
-        return timeStringToMinutes(cotTimeStr);
+        return parsed.getHours() * 60 + parsed.getMinutes();
       }
     }
     return timeStringToMinutes(timePart);
   }
   return timeStringToMinutes(value);
+}
+
+function formatMinutesHHmm(totalMinutes: number): string {
+  const normalized = ((totalMinutes % 1440) + 1440) % 1440;
+  const hours = Math.floor(normalized / 60);
+  const mins = normalized % 60;
+  return `${String(hours).padStart(2, '0')}:${String(mins).padStart(2, '0')}`;
 }
 
 /**
@@ -143,7 +147,7 @@ export function getStatusLabel(status: DashboardSlotStatus): string {
 }
 
 /**
- * Proyecta los horarios e intervalos de los médicos activos sobre los 20 bloques canónicos de 30 minutos (08:00 a 17:30)
+ * Proyecta los horarios e intervalos de los médicos activos sobre filas de 30 minutos (desde 08:00, extendiendo si hay citas posteriores a 18:00)
  */
 export function buildTimeGridRows(
   selectedDate: Date,
@@ -151,11 +155,121 @@ export function buildTimeGridRows(
   availabilityByCedula: Record<string, IDayAvailability[]>
 ): readonly IDashboardTimeRow[] {
   const selectedDateStr = formatDateYMD(selectedDate);
-  const totalLayers = Math.min(activeDoctors.length, 4);
+  const visibleDoctors = activeDoctors.slice(0, 4);
+  const totalLayers = visibleDoctors.length;
 
-  // Generamos los 20 intervalos de 30 min (08:00 = 480 min hasta 17:30 = 1050 min)
+  const gridStartMinute = 8 * 60; // 08:00
+  let gridEndMinute = 18 * 60; // 18:00 (última fila por defecto: 17:30)
+
+  // Extender el fin de la grilla dinámicamente si algún slot ocupado supera las 18:00
+  for (const doctor of visibleDoctors) {
+    const days = availabilityByCedula[doctor.cedula] || [];
+    const currentDay = days.find((d) => d.date === selectedDateStr);
+    if (currentDay?.slots) {
+      for (const slot of currentDay.slots) {
+        if (slot.status === 'AVAILABLE') continue;
+        const slotEnd = isoOrTimeToMinutes(slot.endTime);
+        if (slotEnd > gridEndMinute) {
+          gridEndMinute = slotEnd;
+        }
+      }
+    }
+  }
+  // Redondear hacia arriba a múltiplo de 30 min (máx. 24:00)
+  gridEndMinute = Math.min(24 * 60, Math.ceil(gridEndMinute / 30) * 30);
+
+  const isBookedSlot = (slot: ISlotDisplay): boolean =>
+    slot.status === 'CONFIRMED' ||
+    slot.status === 'TENTATIVE' ||
+    slot.status === 'BLOCKED_PERSONAL';
+
+  const buildBookedCell = (
+    doctor: IDashboardDoctor,
+    layerIndex: number,
+    geometry: IOverlayGeometry,
+    matchedSlot: ISlotDisplay,
+    rowStart: number,
+    isContinuation: boolean
+  ): IDashboardDoctorCell => {
+    const slotStart = isoOrTimeToMinutes(matchedSlot.startTime);
+    const slotEnd = isoOrTimeToMinutes(matchedSlot.endTime);
+    const computedDuration =
+      typeof matchedSlot.durationMinutes === 'number' && matchedSlot.durationMinutes > 0
+        ? matchedSlot.durationMinutes
+        : Math.max(5, slotEnd - slotStart);
+
+    const hasIsoRange =
+      Boolean(matchedSlot.startTime?.includes('T')) && Boolean(matchedSlot.endTime?.includes('T'));
+    const localizedRangeLabel = hasIsoRange
+      ? `${formatMinutesHHmm(slotStart)} - ${formatMinutesHHmm(slotEnd)}`
+      : matchedSlot.display;
+
+    const topOffsetPercent =
+      isContinuation || slotStart <= rowStart
+        ? 0
+        : Math.round(((slotStart - rowStart) / 30) * 1000) / 10;
+
+    let status: DashboardSlotStatus;
+    let procedureTitle: string | undefined = undefined;
+    let durationMinutes: number | undefined = undefined;
+    let timeRangeLabel: string | undefined = undefined;
+    let spanRatio = 1;
+
+    if (matchedSlot.status === 'CONFIRMED') {
+      status = 'CONFIRMED';
+      procedureTitle = matchedSlot.title;
+      durationMinutes = computedDuration;
+      timeRangeLabel = localizedRangeLabel;
+      spanRatio = isContinuation ? 1 : Math.max(0.5, computedDuration / 30);
+    } else if (matchedSlot.status === 'TENTATIVE') {
+      status = 'SCHEDULED';
+      procedureTitle = matchedSlot.title;
+      durationMinutes = computedDuration;
+      timeRangeLabel = localizedRangeLabel;
+      spanRatio = isContinuation ? 1 : Math.max(0.5, computedDuration / 30);
+    } else if (matchedSlot.title?.toLowerCase() === 'almuerzo') {
+      status = 'LUNCH';
+    } else {
+      status = 'BLOCKED';
+      procedureTitle = matchedSlot.title;
+      durationMinutes = computedDuration;
+      timeRangeLabel = localizedRangeLabel;
+      spanRatio = isContinuation ? 1 : Math.max(0.5, computedDuration / 30);
+    }
+
+    const patient = matchedSlot.patient;
+    const patientName = patient
+      ? `${patient.nombre} ${patient.apellidos}`.trim()
+      : undefined;
+
+    return {
+      doctorCedula: doctor.cedula,
+      doctorName: doctor.fullName,
+      doctorInitials: doctor.initials,
+      specialty: doctor.profesion || 'General',
+      colorCssVar: doctor.colorTheme.cssVar,
+      isPrimary: layerIndex === 0,
+      status,
+      statusLabel: getStatusLabel(status),
+      procedureTitle,
+      patientName,
+      patient,
+      startTime: matchedSlot.startTime,
+      endTime: matchedSlot.endTime,
+      colorId: matchedSlot.colorId,
+      durationMinutes,
+      timeRangeLabel,
+      spanRatio,
+      topOffsetPercent,
+      slotStartMinutes: slotStart,
+      slotEndMinutes: slotEnd,
+      isContinuation,
+      geometry,
+    };
+  };
+
   const rows: IDashboardTimeRow[] = [];
-  for (let minute = 8 * 60; minute <= 17 * 60 + 30; minute += 30) {
+  for (let minute = gridStartMinute; minute < gridEndMinute; minute += 30) {
     const hours = Math.floor(minute / 60);
     const mins = minute % 60;
     const timeLabel = `${hours.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}`;
@@ -164,7 +278,7 @@ export function buildTimeGridRows(
 
     const layers: IDashboardDoctorCell[] = [];
 
-    activeDoctors.slice(0, 4).forEach((doctor, layerIndex) => {
+    visibleDoctors.forEach((doctor, layerIndex) => {
       const geometry = calculateOverlayGeometry(layerIndex, totalLayers);
       const days = availabilityByCedula[doctor.cedula] || [];
       const currentDayAvailability = days.find((d) => d.date === selectedDateStr);
@@ -194,79 +308,79 @@ export function buildTimeGridRows(
         lunchEnd !== null &&
         Math.max(rowStart, lunchStart) < Math.min(rowEnd, lunchEnd);
 
+      const daySlots = currentDayAvailability?.slots ?? [];
+      const bookedSlotsStartingHere = daySlots
+        .filter((slot) => {
+          if (!isBookedSlot(slot)) return false;
+          const slotStart = isoOrTimeToMinutes(slot.startTime);
+          const slotEnd = isoOrTimeToMinutes(slot.endTime);
+          if (slotEnd <= slotStart) return false;
+          if (rowStart === gridStartMinute && slotStart < gridStartMinute && slotEnd > gridStartMinute) {
+            return true;
+          }
+          return slotStart >= rowStart && slotStart < rowEnd;
+        })
+        .sort((a, b) => {
+          const diff = isoOrTimeToMinutes(a.startTime) - isoOrTimeToMinutes(b.startTime);
+          if (diff !== 0) return diff;
+          return (SLOT_STATUS_PRIORITY[b.status] || 0) - (SLOT_STATUS_PRIORITY[a.status] || 0);
+        });
+
+      // 1. Proyectar TODAS las citas (CONFIRMED/TENTATIVE/BLOCKED) que inician en esta fila en su minuto exacto
+      if (bookedSlotsStartingHere.length > 0 && !isLunch) {
+        for (const booked of bookedSlotsStartingHere) {
+          layers.push(buildBookedCell(doctor, layerIndex, geometry, booked, rowStart, false));
+        }
+        return;
+      }
+
+      // 2. Si no inicia una nueva cita aquí, verificar si una cita previa sigue ocupando esta fila
+      const continuingBookedSlot = daySlots
+        .filter((slot) => {
+          if (!isBookedSlot(slot)) return false;
+          const slotStart = isoOrTimeToMinutes(slot.startTime);
+          const slotEnd = isoOrTimeToMinutes(slot.endTime);
+          return slotStart < rowStart && slotEnd > rowStart;
+        })
+        .sort((a, b) => (SLOT_STATUS_PRIORITY[b.status] || 0) - (SLOT_STATUS_PRIORITY[a.status] || 0))[0];
+
+      if (continuingBookedSlot && !isLunch) {
+        layers.push(
+          buildBookedCell(doctor, layerIndex, geometry, continuingBookedSlot, rowStart, true)
+        );
+        return;
+      }
+
+      // 3. Sin citas activas en esta fila: evaluar fuera de horario, almuerzo o disponible
       let status: DashboardSlotStatus = 'AVAILABLE';
-      let procedureTitle: string | undefined = undefined;
-      let patientName: string | undefined = undefined;
-      let patient: ISlotDisplay['patient'] = undefined;
       let startTime: string | undefined = undefined;
       let endTime: string | undefined = undefined;
       let colorId: string | null | undefined = undefined;
       let durationMinutes: number | undefined = undefined;
       let timeRangeLabel: string | undefined = undefined;
-      let spanRatio = 1;
-      let isContinuation = false;
 
       if (!isWorkingHour) {
         status = 'OUT_OF_HOURS';
       } else if (isLunch) {
         status = 'LUNCH';
-      } else if (currentDayAvailability?.slots && currentDayAvailability.slots.length > 0) {
-        // Filtrar todos los slots que se intersectan con [rowStart, rowEnd] y priorizar citas ocupadas sobre disponibles
-        const overlappingSlots = currentDayAvailability.slots.filter((slot: ISlotDisplay) => {
+      } else if (daySlots.length > 0) {
+        const availableSlot = daySlots.find((slot) => {
+          if (slot.status !== 'AVAILABLE') return false;
           const slotStart = isoOrTimeToMinutes(slot.startTime);
           const slotEnd = isoOrTimeToMinutes(slot.endTime);
           return Math.max(rowStart, slotStart) < Math.min(rowEnd, slotEnd);
         });
-
-        const matchedSlot = overlappingSlots.sort(
-          (a, b) => (SLOT_STATUS_PRIORITY[b.status] || 0) - (SLOT_STATUS_PRIORITY[a.status] || 0)
-        )[0];
-
-        if (matchedSlot) {
-          const slotStart = isoOrTimeToMinutes(matchedSlot.startTime);
-          const slotEnd = isoOrTimeToMinutes(matchedSlot.endTime);
-          const computedDuration =
-            typeof matchedSlot.durationMinutes === 'number' && matchedSlot.durationMinutes > 0
-              ? matchedSlot.durationMinutes
+        if (availableSlot) {
+          const slotStart = isoOrTimeToMinutes(availableSlot.startTime);
+          const slotEnd = isoOrTimeToMinutes(availableSlot.endTime);
+          startTime = availableSlot.startTime;
+          endTime = availableSlot.endTime;
+          colorId = availableSlot.colorId;
+          durationMinutes =
+            typeof availableSlot.durationMinutes === 'number' && availableSlot.durationMinutes > 0
+              ? availableSlot.durationMinutes
               : Math.max(5, slotEnd - slotStart);
-
-          startTime = matchedSlot.startTime;
-          endTime = matchedSlot.endTime;
-          colorId = matchedSlot.colorId;
-
-          if (matchedSlot.patient) {
-            patient = matchedSlot.patient;
-            patientName = `${matchedSlot.patient.nombre} ${matchedSlot.patient.apellidos}`.trim();
-          }
-
-          if (matchedSlot.status === 'CONFIRMED') {
-            status = 'CONFIRMED';
-            procedureTitle = matchedSlot.title;
-            durationMinutes = computedDuration;
-            timeRangeLabel = matchedSlot.display;
-            isContinuation = slotStart < rowStart && rowStart > 8 * 60;
-            spanRatio = isContinuation ? 1 : Math.max(0.5, computedDuration / 30);
-          } else if (matchedSlot.status === 'TENTATIVE') {
-            status = 'SCHEDULED';
-            procedureTitle = matchedSlot.title;
-            durationMinutes = computedDuration;
-            timeRangeLabel = matchedSlot.display;
-            isContinuation = slotStart < rowStart && rowStart > 8 * 60;
-            spanRatio = isContinuation ? 1 : Math.max(0.5, computedDuration / 30);
-          } else if (matchedSlot.status === 'BLOCKED_PERSONAL') {
-            if (matchedSlot.title?.toLowerCase() === 'almuerzo') {
-              status = 'LUNCH';
-            } else {
-              status = 'BLOCKED';
-              procedureTitle = matchedSlot.title;
-              durationMinutes = computedDuration;
-              timeRangeLabel = matchedSlot.display;
-            }
-          } else {
-            status = 'AVAILABLE';
-            durationMinutes = computedDuration;
-            timeRangeLabel = matchedSlot.display;
-          }
+          timeRangeLabel = availableSlot.display;
         }
       }
 
@@ -279,16 +393,16 @@ export function buildTimeGridRows(
         isPrimary: layerIndex === 0,
         status,
         statusLabel: getStatusLabel(status),
-        procedureTitle,
-        patientName,
-        patient,
         startTime,
         endTime,
         colorId,
         durationMinutes,
         timeRangeLabel,
-        spanRatio,
-        isContinuation,
+        spanRatio: 1,
+        topOffsetPercent: 0,
+        slotStartMinutes: rowStart,
+        slotEndMinutes: rowEnd,
+        isContinuation: false,
         geometry,
       });
     });

@@ -2,6 +2,7 @@
 export * from './lib/models/data-table.models';
 export * from './lib/models/tabs-collection.models';
 export * from './lib/models/metric-card.models';
+export * from './lib/models/breadcrumbs.models';
 export * from './lib/models/appointment-steps.models';
 export * from './lib/models/confirmation-modal.models';
 export * from './lib/modals/models/agendar-modal.models';
@@ -19,6 +20,7 @@ export * from './lib/modals/aside-modal/aside-modal.service';
 export * from './lib/data-table/data-table.component';
 export * from './lib/tabs-collection/tabs-collection.component';
 export * from './lib/metric-card/metric-card.component';
+export * from './lib/breadcrumbs/breadcrumbs.component';
 export * from './lib/forms/ui-appointment-steps/step-cedula/step-cedula.component';
 export * from './lib/forms/ui-appointment-steps/step-personal-info/step-personal-info.component';
 export * from './lib/forms/ui-appointment-steps/step-procedure-selection/step-procedure-selection.component';

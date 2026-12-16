@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   inject,
   signal,
 } from '@angular/core';
@@ -37,6 +38,7 @@ import {
 export class AgendarModalComponent {
   readonly dialogRef = inject(MatDialogRef<AgendarModalComponent>);
   readonly data = inject<AgendarModalData>(MAT_DIALOG_DATA, { optional: true });
+  private readonly destroyRef = inject(DestroyRef);
 
   // Ubicación estática requerida en la especificación
   readonly location = 'Cra 79 # 49A-107, Laureles - Estadio';
@@ -71,6 +73,67 @@ export class AgendarModalComponent {
 
   readonly startTime = signal<string | null>(this.data?.startTime ?? null);
   readonly endTime = signal<string | null>(this.data?.endTime ?? null);
+  readonly #nowMs = signal<number>(Date.now());
+
+  readonly isWithinAppointmentWindow = computed<boolean>(() => {
+    const start = this.startTime();
+    const end = this.endTime();
+    if (!start || !end) {
+      return false;
+    }
+
+    const now = this.#nowMs();
+    const startMs = this.parseBoundaryToMs(start, now);
+    const endMs = this.parseBoundaryToMs(end, now);
+    if (startMs === null || endMs === null || endMs < startMs) {
+      return false;
+    }
+
+    return now >= startMs && now <= endMs;
+  });
+
+  constructor() {
+    if (this.isConfirmedStatus()) {
+      const timerId = setInterval(() => {
+        this.#nowMs.set(Date.now());
+      }, 5_000);
+      this.destroyRef.onDestroy(() => clearInterval(timerId));
+    }
+  }
+
+  private parseBoundaryToMs(value: string, referenceNowMs: number): number | null {
+    const trimmed = value.trim();
+    if (!trimmed) {
+      return null;
+    }
+
+    const parsedIso = Date.parse(trimmed);
+    if (!Number.isNaN(parsedIso)) {
+      return parsedIso;
+    }
+
+    // Fallback para formatos 'HH:mm' o 'HH:mm:ss' en el huso horario local del navegador
+    const timeMatch = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(trimmed);
+    if (timeMatch) {
+      const hours = Number(timeMatch[1]);
+      const minutes = Number(timeMatch[2]);
+      const seconds = timeMatch[3] ? Number(timeMatch[3]) : 0;
+      if (hours >= 0 && hours <= 23 && minutes >= 0 && minutes <= 59 && seconds >= 0 && seconds <= 59) {
+        const ref = new Date(referenceNowMs);
+        return new Date(
+          ref.getFullYear(),
+          ref.getMonth(),
+          ref.getDate(),
+          hours,
+          minutes,
+          seconds,
+          0
+        ).getTime();
+      }
+    }
+
+    return null;
+  }
 
   readonly showNotesField = signal<boolean>(false);
   readonly notesControl = new FormControl<string>('', {
@@ -217,6 +280,9 @@ export class AgendarModalComponent {
   }
 
   onStartHistory(): void {
+    if (!this.isWithinAppointmentWindow()) {
+      return;
+    }
     const result: AgendarModalResult = {
       agendar: false,
       startHistory: true,

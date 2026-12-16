@@ -28,6 +28,7 @@ export const appRoutes: Route[] = [
       },
       {
         path: 'agendador-citas',
+        data: { breadcrumb: 'Agendador de Citas' },
         loadChildren: () =>
           loadRemote<typeof import('agendador-citas/Routes')>(
             'agendador-citas/Routes'
@@ -35,6 +36,7 @@ export const appRoutes: Route[] = [
       },
       {
         path: 'dashboard',
+        data: { breadcrumb: 'Dashboard' },
         loadChildren: () =>
           loadRemote<typeof import('dashboard/Routes')>(
             'dashboard/Routes'
@@ -46,6 +48,7 @@ export const appRoutes: Route[] = [
       },
       {
         path: 'profesionales',
+        data: { breadcrumb: 'Profesionales' },
         loadChildren: () =>
           loadRemote<typeof import('lista-profesionales/Routes')>(
             'lista-profesionales/Routes'
@@ -57,6 +60,7 @@ export const appRoutes: Route[] = [
       },
       {
         path: 'procedimientos-medicos',
+        data: { breadcrumb: 'Procedimientos Médicos' },
         loadChildren: () =>
           loadRemote<typeof import('procedimientos-medicos/Routes')>(
             'procedimientos-medicos/Routes'
@@ -64,6 +68,7 @@ export const appRoutes: Route[] = [
       },
       {
         path: 'historial-pacientes',
+        data: { breadcrumb: 'Historial de Pacientes' },
         loadChildren: () =>
           loadRemote<typeof import('historial-pacientes/Routes')>(
             'historial-pacientes/Routes'

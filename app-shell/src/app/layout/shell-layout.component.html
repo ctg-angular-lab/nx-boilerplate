@@ -44,7 +44,7 @@
 
     <!-- Toolbar Superior -->
     <mat-toolbar color="primary" class="shell-topbar">
-      <!-- Agrupación Izquierda: Botón y Título -->
+      <!-- Agrupación Izquierda: Botón y Breadcrumb -->
       <div class="toolbar-action-group">
         <button
           mat-icon-button
@@ -52,7 +52,7 @@
           aria-label="Alternar menú lateral">
           <mat-icon>menu</mat-icon>
         </button>
-        <span class="toolbar-title">Panel de Control Principal</span>
+        <lib-breadcrumbs [items]="breadcrumbs()" />
       </div>
       
       <!-- Agrupación Derecha: Perfil de Usuario o Botón Login -->
