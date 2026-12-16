@@ -17,3 +17,13 @@ export interface IBookingContext {
   procedure: IProcedure;
   doctor: IProfessionalSummary;
 }
+
+export interface IPreselectedSlot {
+  date: string;
+  startTime: string;
+  endTime?: string;
+  label: string;
+  doctorCedula?: string;
+  doctorName?: string;
+  doctorEmail?: string;
+}

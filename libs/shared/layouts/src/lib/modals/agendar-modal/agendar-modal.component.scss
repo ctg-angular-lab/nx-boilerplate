@@ -409,3 +409,108 @@
     }
   }
 }
+
+.agendar-modal-container--confirmed {
+  .modal-header {
+    .header-icon-badge {
+      background-color: var(--app-color-success-container);
+      color: var(--app-color-on-success-container);
+      border: 1px solid var(--app-color-success);
+    }
+  }
+
+  .details-card {
+    border-left: 4px solid var(--app-color-success);
+    background-color: var(--sys-color-surface-container-low);
+
+    .detail-row .detail-icon {
+      color: var(--app-color-success);
+    }
+
+    .detail-value.highlight {
+      color: var(--app-color-on-success-container);
+    }
+  }
+
+  .patient-card {
+    border-color: var(--app-color-success);
+
+    .patient-avatar {
+      color: var(--app-color-success);
+    }
+  }
+
+  .patient-empty-banner--tentative {
+    background-color: var(--app-color-success-container);
+    border: 1px solid var(--app-color-success);
+
+    .alert-icon,
+    .empty-text strong,
+    .empty-text p {
+      color: var(--app-color-on-success-container);
+    }
+  }
+
+  .tentative-notes-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+    padding: 0.875rem 1rem;
+    border-radius: 8px;
+    background-color: var(--sys-color-surface-container-low);
+    border: 1px solid var(--sys-color-outline-variant);
+
+    .tentative-notes-title {
+      font-size: 0.8125rem;
+      font-weight: 600;
+      color: var(--sys-color-on-surface-variant);
+    }
+
+    .tentative-notes-text {
+      margin: 0;
+      font-size: 0.875rem;
+      color: var(--sys-color-on-surface);
+      line-height: 1.4;
+    }
+  }
+
+  .modal-actions {
+    .action-btn.start-history-btn {
+      &:not(:disabled) {
+        --mat-button-outlined-label-text-color: var(--app-color-success);
+        --mat-button-outlined-outline-color: var(--app-color-success);
+        --mdc-outlined-button-label-text-color: var(--app-color-success);
+        --mdc-outlined-button-outline-color: var(--app-color-success);
+        background-color: var(--sys-color-surface-container-lowest);
+        color: var(--app-color-success);
+        border: 1px solid var(--app-color-success);
+
+        &:hover,
+        &:active {
+          background-color: var(--app-color-success-container);
+          border-color: var(--app-color-success);
+          color: var(--app-color-on-success-container);
+        }
+      }
+
+      &:disabled {
+        --mat-button-outlined-disabled-label-text-color: color-mix(
+          in srgb,
+          var(--sys-color-on-surface) 38%,
+          transparent
+        );
+        --mat-button-outlined-disabled-outline-color: var(--sys-color-outline-variant);
+        --mdc-outlined-button-disabled-label-text-color: color-mix(
+          in srgb,
+          var(--sys-color-on-surface) 38%,
+          transparent
+        );
+        --mdc-outlined-button-disabled-outline-color: var(--sys-color-outline-variant);
+        background-color: var(--sys-color-surface-container);
+        color: color-mix(in srgb, var(--sys-color-on-surface) 38%, transparent);
+        border: 1px solid var(--sys-color-outline-variant);
+        cursor: not-allowed;
+      }
+    }
+  }
+}

@@ -23,6 +23,46 @@
   }
 }
 
+.preselected-slot-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background-color: var(--sys-color-primary-container);
+  color: var(--sys-color-on-primary-container);
+  border: 1px solid var(--sys-color-primary);
+
+  &__info {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  &__icon {
+    font-size: 24px;
+    color: var(--sys-color-primary);
+    flex-shrink: 0;
+  }
+
+  &__text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  &__eyebrow {
+    font-size: 0.75rem;
+    opacity: 0.85;
+  }
+
+  &__value {
+    font-size: 0.95rem;
+    font-weight: 600;
+  }
+}
+
 .appointment-stepper {
   background: transparent;
 

@@ -1,17 +1,29 @@
+import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { provideRouter, Router } from '@angular/router';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { of, throwError } from 'rxjs';
-import { ApiClientService, SessionStateService } from '@nx-boilerplate/data-access';
+import { authGuard, SessionStateService } from '@nx-boilerplate/data-access';
 import { App, OAUTH_STATE_KEY, RELINK_DISMISSED_KEY } from './app';
+import { ShellLayoutComponent } from './layout/shell-layout.component';
 
-describe('App (Host Component)', () => {
+@Component({
+  selector: 'app-test-login',
+  template: '<main class="test-login-view">Login</main>',
+})
+class DummyLoginComponent {}
+
+@Component({
+  selector: 'app-test-dashboard',
+  template: '<section class="test-dashboard-view">Dashboard</section>',
+})
+class DummyDashboardComponent {}
+
+describe('App (Host Root Component)', () => {
   let component: App;
   let fixture: ComponentFixture<App>;
   let sessionState: SessionStateService;
-  let apiClient: ApiClientService;
   let router: Router;
 
   const mockActiveSession = {
@@ -42,7 +54,19 @@ describe('App (Host Component)', () => {
       imports: [App],
       providers: [
         provideNoopAnimations(),
-        provideRouter([]),
+        provideRouter([
+          { path: 'login', component: DummyLoginComponent },
+          {
+            path: '',
+            component: ShellLayoutComponent,
+            canActivate: [authGuard],
+            canActivateChild: [authGuard],
+            children: [
+              { path: '', redirectTo: 'dashboard', pathMatch: 'full' },
+              { path: 'dashboard', component: DummyDashboardComponent },
+            ],
+          },
+        ]),
         provideHttpClient(),
         provideHttpClientTesting(),
         SessionStateService,
@@ -52,7 +76,6 @@ describe('App (Host Component)', () => {
     fixture = TestBed.createComponent(App);
     component = fixture.componentInstance;
     sessionState = TestBed.inject(SessionStateService);
-    apiClient = TestBed.inject(ApiClientService);
     router = TestBed.inject(Router);
     fixture.detectChanges();
   });
@@ -67,86 +90,37 @@ describe('App (Host Component)', () => {
     expect(component).toBeTruthy();
   });
 
-  it('debe contener las 5 rutas federadas en mfeRoutes, incluyendo dashboard e historial-pacientes', () => {
-    const routes = component.mfeRoutes();
-    expect(routes.length).toBe(5);
-    expect(routes.some((r) => r.path === '/dashboard')).toBe(true);
-    expect(routes.some((r) => r.path === '/historial-pacientes')).toBe(true);
-    expect(routes.some((r) => r.path === '/agendador-citas')).toBe(true);
-    expect(routes.some((r) => r.path === '/profesionales')).toBe(true);
-    expect(routes.some((r) => r.path === '/procedimientos-medicos')).toBe(true);
+  it('NO debe renderizar mat-toolbar ni mat-sidenav-container en la ruta /login', async () => {
+    await router.navigateByUrl('/login');
+    fixture.detectChanges();
+
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(compiled.querySelector('.test-login-view')).not.toBeNull();
+    expect(compiled.querySelector('mat-toolbar')).toBeNull();
+    expect(compiled.querySelector('mat-sidenav-container')).toBeNull();
   });
 
-  it('debe alternar y cerrar el estado del sidenav', () => {
-    expect(component.isSidenavOpen()).toBe(false);
+  it('debe redirigir / hacia /login sin montar mat-toolbar ni mat-sidenav-container cuando no hay sesión', async () => {
+    await router.navigateByUrl('/');
+    fixture.detectChanges();
 
-    component.toggleSidenav();
-    expect(component.isSidenavOpen()).toBe(true);
-
-    component.closeSidenav();
-    expect(component.isSidenavOpen()).toBe(false);
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(router.url).toBe('/login');
+    expect(compiled.querySelector('.test-login-view')).not.toBeNull();
+    expect(compiled.querySelector('mat-toolbar')).toBeNull();
+    expect(compiled.querySelector('mat-sidenav-container')).toBeNull();
   });
 
-  it('debe reflejar el estado de autenticación y ejecutar logout() con orden seguro', () => {
-    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
-    let wasAuthenticatedDuringApiCall = false;
-
-    // Espiar apiClient.post para comprobar que cuando se invoca /api/auth/logout la sesión aún sigue activa
-    vi.spyOn(apiClient, 'post').mockImplementation((url) => {
-      if (url === '/api/auth/logout') {
-        wasAuthenticatedDuringApiCall = sessionState.isAuthenticated();
-        return of({ success: true } as any);
-      }
-      return of({} as any);
-    });
-
-    sessionStorage.setItem(RELINK_DISMISSED_KEY, '1');
-    sessionStorage.setItem(OAUTH_STATE_KEY, 'state-test');
-
-    // Inicialmente no autenticado
-    expect(component.isAuthenticated()).toBe(false);
-
-    // Asignar sesión
-    sessionState.setSession(mockActiveSession);
-    expect(component.isAuthenticated()).toBe(true);
-    expect(component.currentUser()?.nombre_completo).toBe('Dr. Alejandro Botero');
-
-    // Ejecutar logout
-    component.logout();
-
-    // 1. Verificación del orden estricto: la API fue llamada ANTES de que clearSession() borrara el token
-    expect(wasAuthenticatedDuringApiCall).toBe(true);
-
-    // 2. Verificación de limpieza y redirección
-    expect(component.isAuthenticated()).toBe(false);
-    expect(sessionState.currentUser()).toBeNull();
-    expect(sessionStorage.getItem(RELINK_DISMISSED_KEY)).toBeNull();
-    expect(sessionStorage.getItem(OAUTH_STATE_KEY)).toBeNull();
-    expect(navigateSpy).toHaveBeenCalledWith(['/login'], { replaceUrl: true });
-    expect(component.isLoggingOut()).toBe(false);
-  });
-
-  it('debe ser resiliente con finalize() y limpiar sesión aunque POST /api/auth/logout falle con error de red', () => {
-    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
-    vi.spyOn(apiClient, 'post').mockReturnValue(
-      throwError(() => new Error('Error de conexión con Redis/Gateway'))
-    );
-
-    sessionStorage.setItem(RELINK_DISMISSED_KEY, '1');
-    sessionStorage.setItem(OAUTH_STATE_KEY, 'state-test');
+  it('debe renderizar mat-toolbar y mat-sidenav-container en rutas autenticadas como /dashboard', async () => {
     sessionState.setSession(mockActiveSession);
 
-    expect(component.isAuthenticated()).toBe(true);
+    await router.navigateByUrl('/dashboard');
+    fixture.detectChanges();
 
-    component.logout();
-
-    // A pesar del error de red, finalize() debió ejecutar la limpieza completa
-    expect(component.isAuthenticated()).toBe(false);
-    expect(sessionState.currentUser()).toBeNull();
-    expect(sessionStorage.getItem(RELINK_DISMISSED_KEY)).toBeNull();
-    expect(sessionStorage.getItem(OAUTH_STATE_KEY)).toBeNull();
-    expect(navigateSpy).toHaveBeenCalledWith(['/login'], { replaceUrl: true });
-    expect(component.isLoggingOut()).toBe(false);
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(compiled.querySelector('.test-dashboard-view')).not.toBeNull();
+    expect(compiled.querySelector('mat-toolbar')).not.toBeNull();
+    expect(compiled.querySelector('mat-sidenav-container')).not.toBeNull();
   });
 
   it('debe reaccionar a sincronización Cross-Tab cuando sessionState.loggedOut$ emite externamente', () => {
@@ -157,23 +131,10 @@ describe('App (Host Component)', () => {
 
     Object.defineProperty(router, 'url', { value: '/dashboard', configurable: true });
 
-    // Simula logout disparado externamente (otra pestaña)
     sessionState.clearSession();
 
     expect(sessionStorage.getItem(RELINK_DISMISSED_KEY)).toBeNull();
     expect(sessionStorage.getItem(OAUTH_STATE_KEY)).toBeNull();
     expect(navigateSpy).toHaveBeenCalledWith(['/login'], { replaceUrl: true });
-  });
-
-  it('debe detectar needsCalendarRelink cuando el calendario está desvinculado para un médico', () => {
-    sessionState.setSession({
-      ...mockActiveSession,
-      user: {
-        ...mockActiveSession.user,
-        isCalendarLinked: false,
-      },
-    });
-
-    expect(component.needsCalendarRelink()).toBe(true);
   });
 });

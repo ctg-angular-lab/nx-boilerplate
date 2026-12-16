@@ -116,16 +116,20 @@ export class DailyCascadeCalendarComponent {
   constructor() {
     const intervalId = setInterval(() => {
       this.#now.set(new Date());
-    }, 60_000);
+    }, 15_000);
 
     this.#destroyRef.onDestroy(() => clearInterval(intervalId));
   }
 
   /**
-   * Determina si la hora actual se encuentra dentro del horario laboral
-   * y pertenece al intervalo de 30 minutos de la fila dada.
+   * Determina si la hora actual (del navegador) pertenece al día visible,
+   * está dentro del horario laboral y pertenece al intervalo de 30 minutos de la fila dada.
    */
   isCurrentTimeInRow(row: IDashboardTimeRow): boolean {
+    if (this.selectedDayComparison() !== 0) {
+      return false;
+    }
+
     const current = this.currentMinutes();
     const { start, end } = this.workingHoursRange();
 
@@ -170,21 +174,24 @@ export class DailyCascadeCalendarComponent {
     if (dayComp < 0) return true;
     if (dayComp > 0) return false;
 
-    const slotEndMinutes = cell?.durationMinutes
-      ? Math.max(row.endMinutes, row.startMinutes + cell.durationMinutes)
-      : row.endMinutes;
+    const slotEndMinutes =
+      typeof cell?.slotEndMinutes === 'number'
+        ? cell.slotEndMinutes
+        : cell?.durationMinutes
+          ? Math.max(row.endMinutes, row.startMinutes + cell.durationMinutes)
+          : row.endMinutes;
 
     return slotEndMinutes <= this.currentMinutes();
   }
 
   /**
-   * Determina si un slot pasado debe bloquear su interacción (todos excepto citas CONFIRMED o SCHEDULED).
+   * Determina si un slot pasado debe bloquear su interacción (todos excepto citas CONFIRMED).
    */
   isSlotDisabled(row: IDashboardTimeRow, cell: IDashboardDoctorCell): boolean {
     if (!this.isSlotInPast(row, cell)) {
       return false;
     }
-    return cell.status !== 'CONFIRMED' && cell.status !== 'SCHEDULED';
+    return cell.status !== 'CONFIRMED';
   }
 
   onSlotSelect(cell: IDashboardDoctorCell, row?: IDashboardTimeRow): void {
@@ -195,11 +202,20 @@ export class DailyCascadeCalendarComponent {
   }
 
   /**
+   * Calcula el desplazamiento superior proporcional al minuto exacto de inicio dentro de la fila de 30 min
+   */
+  getCellTopStyle(cell: IDashboardDoctorCell): string {
+    const offset = cell.topOffsetPercent ?? 0;
+    return offset > 0 ? `calc(${offset}% + 2px)` : '2px';
+  }
+
+  /**
    * Calcula la altura proporcional en CSS según el spanRatio del procedimiento respecto a la fila base de 30 min
    */
   getCellHeightStyle(cell: IDashboardDoctorCell): string | null {
     const ratio = cell.spanRatio ?? 1;
-    if (ratio === 1) {
+    const offset = cell.topOffsetPercent ?? 0;
+    if (ratio === 1 && offset === 0) {
       return null;
     }
     const percent = Math.round(ratio * 100);

@@ -4,6 +4,31 @@
     <h3 class="feature-card__title">{{ title() }}</h3>
   </header>
 
+  @if (appointmentLogic.preselectedSlot(); as slot) {
+    <div class="preselected-slot-banner" role="status">
+      <div class="preselected-slot-banner__info">
+        <span class="material-symbols-outlined preselected-slot-banner__icon">event_available</span>
+        <div class="preselected-slot-banner__text">
+          <span class="preselected-slot-banner__eyebrow">Horario preseleccionado desde Dashboard</span>
+          <strong class="preselected-slot-banner__value">
+            {{ slot.label }}
+            @if (slot.doctorName) {
+              <span> · {{ slot.doctorName }}</span>
+            }
+          </strong>
+        </div>
+      </div>
+      <button
+        mat-icon-button
+        type="button"
+        aria-label="Quitar horario preseleccionado"
+        (click)="onClearPreselectedSlot()"
+      >
+        <mat-icon class="material-symbols-outlined">close</mat-icon>
+      </button>
+    </div>
+  }
+
   <mat-stepper orientation="vertical" [linear]="true" #stepper class="appointment-stepper">
     <!-- Iconos personalizados para estados editado y completado del Stepper -->
     <ng-template matStepperIcon="edit">
@@ -83,8 +108,13 @@
           [doctorsLoaded]="doctorsLoaded()"
           [patientInfo]="patientInfo()"
           [dates]="availableDates()"
+          [preselectedDoctorCedula]="appointmentLogic.preselectedSlot()?.doctorCedula ?? null"
+          [preselectedDoctorName]="preselectedDoctorName()"
+          [preselectedSlotLabel]="appointmentLogic.preselectedSlot()?.label ?? null"
           (joinWaitlist)="onWaitlistRequested()"
           (viewCalendar)="onViewCalendar($event)"
+          (confirmPreselectedSlot)="onConfirmPreselectedSlot($event)"
+          (confirmDirectAppointment)="onConfirmDirectAppointment()"
         />
       </div>
     </mat-step>

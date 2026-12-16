@@ -29,6 +29,7 @@ import { DashboardStateService } from '../services/dashboard-state.service';
 import { OtherCalendarsCardComponent } from '../components/other-calendars-card/other-calendars-card.component';
 import { DailyCascadeCalendarComponent } from '../components/daily-cascade-calendar/daily-cascade-calendar.component';
 import { IDashboardDoctorCell } from '../models/dashboard.models';
+import { formatTime12h } from '../utils/dashboard-calendar.mapper';
 
 export interface IMiniCalendarDay {
   readonly date: Date;
@@ -184,7 +185,35 @@ export class RemoteEntryComponent implements OnInit, OnDestroy {
     if (!slotLabel || slotLabel === 'Sin Cupos este mes') {
       return;
     }
-    this.router.navigate(['/agendador-citas']);
+
+    const matchedSlot = this.state
+      .monthlyKpis()
+      .nextAvailableSlots.find((s) => s.label === slotLabel);
+    const activeDoctor = this.state.activeDoctor();
+
+    const queryParams: Record<string, string> = {};
+    if (matchedSlot) {
+      queryParams['date'] = matchedSlot.date;
+      if (matchedSlot.startTime) {
+        queryParams['startTime'] = matchedSlot.startTime;
+      }
+      if (matchedSlot.endTime) {
+        queryParams['endTime'] = matchedSlot.endTime;
+      }
+      queryParams['label'] = matchedSlot.label;
+    } else {
+      queryParams['label'] = slotLabel;
+    }
+
+    if (activeDoctor?.cedula) {
+      queryParams['doctorCedula'] = activeDoctor.cedula;
+      queryParams['doctorName'] = activeDoctor.fullName;
+      if (activeDoctor.email) {
+        queryParams['doctorEmail'] = activeDoctor.email;
+      }
+    }
+
+    this.router.navigate(['/agendador-citas'], { queryParams });
   }
 
   onSlotClick(cell: IDashboardDoctorCell): void {
@@ -263,11 +292,29 @@ export class RemoteEntryComponent implements OnInit, OnDestroy {
             date: formatDateYMD(activeDate),
           },
         });
+        return;
+      }
+
+      if (result?.startHistory) {
+        const patientCedula = patientData?.cedula?.trim() || undefined;
+        const patientName =
+          [patientData?.nombre, patientData?.apellidos]
+            .filter(Boolean)
+            .join(' ')
+            .trim() || undefined;
+
+        this.router.navigate(['/historial-pacientes'], {
+          state: {
+            startHistory: true,
+            patientCedula,
+            patientName,
+          },
+        });
       }
     });
   }
 
-  private openSlotConfirmationModal(_cell: IDashboardDoctorCell): void {
+  private openSlotConfirmationModal(cell: IDashboardDoctorCell): void {
     const modalData: ConfirmationModalData<boolean> = {
       title: 'Confirmar agendamiento',
       text: '¿Quieres agendar una nueva cita en este espacio?',
@@ -289,7 +336,40 @@ export class RemoteEntryComponent implements OnInit, OnDestroy {
 
     dialogRef.afterClosed().subscribe((confirmed) => {
       if (confirmed) {
-        this.router.navigate(['/agendador-citas']);
+        const activeDate = this.state.selectedDate();
+        const dateStr = formatDateYMD(activeDate);
+        const [year, month, day] = dateStr.split('-');
+        const fallbackStart = cell.timeRangeLabel?.split(' - ')[0]?.trim() || '';
+        const resolvedStart = cell.startTime || fallbackStart;
+        const formattedTime = resolvedStart ? formatTime12h(resolvedStart) : '';
+        const label = formattedTime
+          ? `${day}/${month}/${year} - ${formattedTime}`
+          : `${day}/${month}/${year}`;
+
+        const queryParams: Record<string, string> = {
+          date: dateStr,
+          label,
+        };
+        if (resolvedStart) {
+          queryParams['startTime'] = resolvedStart;
+        }
+        if (cell.endTime) {
+          queryParams['endTime'] = cell.endTime;
+        }
+        if (cell.doctorCedula) {
+          queryParams['doctorCedula'] = cell.doctorCedula;
+          const matchedDoc = this.state
+            .doctors()
+            .find((d) => d.cedula === cell.doctorCedula);
+          if (matchedDoc?.email) {
+            queryParams['doctorEmail'] = matchedDoc.email;
+          }
+        }
+        if (cell.doctorName) {
+          queryParams['doctorName'] = cell.doctorName;
+        }
+
+        this.router.navigate(['/agendador-citas'], { queryParams });
       }
     });
   }

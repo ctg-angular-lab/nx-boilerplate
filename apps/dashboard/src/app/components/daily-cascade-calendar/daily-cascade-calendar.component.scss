@@ -122,18 +122,31 @@
       .time-col {
         width: 72px;
         min-width: 72px;
+        position: relative;
         display: flex;
-        align-items: center;
+        align-items: flex-start;
         justify-content: center;
         background-color: var(--sys-color-surface-container-low, #f0f0f7);
         border-right: 1px solid var(--sys-color-surface-container, #e7e8ee);
 
         .time-label {
+          position: relative;
+          top: 0;
+          transform: translateY(-50%);
+          padding: 0 6px;
+          background-color: var(--sys-color-surface-container-low, #f0f0f7);
           font-size: 0.75rem;
           font-weight: 600;
+          line-height: 1;
           color: var(--sys-color-on-surface-variant, #41474e);
           font-variant-numeric: tabular-nums;
+          z-index: 2;
         }
+      }
+
+      &:first-child .time-col .time-label {
+        top: 4px;
+        transform: none;
       }
 
       .slots-track {

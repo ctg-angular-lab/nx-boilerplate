@@ -12,7 +12,7 @@ import {
   IUpdatePatientRequest,
 } from '@nx-boilerplate/api-interfaces';
 import { ApiClientService, SessionStateService } from '@nx-boilerplate/data-access';
-import { calculateAgeFromBirthDate } from '@nx-boilerplate/utils';
+import { calculateAgeFromBirthDate, removeDiacritics } from '@nx-boilerplate/utils';
 import {
   HISTORIAL_TABS,
   HistorialTabId,
@@ -44,6 +44,7 @@ export class HistorialPacientesService {
 
   // --- Navegación y pestañas ---
   readonly #activeTab = signal<HistorialTabId>(HISTORIAL_TABS.DIRECTORY);
+  readonly #openedFromDashboard = signal<boolean>(false);
 
   // --- Indicadores asíncronos y errores ---
   readonly #isLoading = signal<boolean>(false);
@@ -59,6 +60,7 @@ export class HistorialPacientesService {
   readonly doctors = this.#doctors.asReadonly();
   readonly procedures = this.#procedures.asReadonly();
   readonly activeTab = this.#activeTab.asReadonly();
+  readonly openedFromDashboard = this.#openedFromDashboard.asReadonly();
   readonly isLoading = this.#isLoading.asReadonly();
   readonly isLoadingRecords = this.#isLoadingRecords.asReadonly();
   readonly isSaving = this.#isSaving.asReadonly();
@@ -133,7 +135,7 @@ export class HistorialPacientesService {
   /**
    * Carga el directorio general de pacientes (GET /api/patients).
    */
-  loadPatients(): void {
+  loadPatients(options?: { autoSelectByName?: string; fromDashboard?: boolean }): void {
     this.#isLoading.set(true);
     this.#error.set(null);
 
@@ -148,7 +150,28 @@ export class HistorialPacientesService {
         }),
         finalize(() => this.#isLoading.set(false))
       )
-      .subscribe((list) => this.#patientsList.set(list));
+      .subscribe((list) => {
+        this.#patientsList.set(list);
+
+        if (options?.autoSelectByName) {
+          const targetNormalized = removeDiacritics(options.autoSelectByName)
+            .toLowerCase()
+            .replace(/\s+/g, ' ')
+            .trim();
+          const matched = list.find((p) => {
+            const fullNormalized = removeDiacritics(`${p.nombre || ''} ${p.apellidos || ''}`)
+              .toLowerCase()
+              .replace(/\s+/g, ' ')
+              .trim();
+            return fullNormalized === targetNormalized;
+          });
+          if (matched?.cedula) {
+            this.selectAndLoadPatientExpediente(matched.cedula, {
+              fromDashboard: options.fromDashboard,
+            });
+          }
+        }
+      });
   }
 
   /**
@@ -189,7 +212,11 @@ export class HistorialPacientesService {
    * Carga concurrentemente los datos del paciente y su historial de atenciones clínicas,
    * actualiza el estado y conmuta automáticamente a la pestaña Tab 2 (Expediente).
    */
-  selectAndLoadPatientExpediente(cedula: string): void {
+  selectAndLoadPatientExpediente(
+    cedula: string,
+    options?: { fromDashboard?: boolean }
+  ): void {
+    this.#openedFromDashboard.set(Boolean(options?.fromDashboard));
     this.#isLoadingRecords.set(true);
     this.#error.set(null);
 
@@ -234,6 +261,7 @@ export class HistorialPacientesService {
   clearSelectedPatient(): void {
     this.#selectedPatient.set(null);
     this.#clinicalRecords.set([]);
+    this.#openedFromDashboard.set(false);
     this.#activeTab.set(HISTORIAL_TABS.DIRECTORY);
   }
 
@@ -406,6 +434,7 @@ export class HistorialPacientesService {
     this.#doctors.set([]);
     this.#procedures.set([]);
     this.#activeTab.set(HISTORIAL_TABS.DIRECTORY);
+    this.#openedFromDashboard.set(false);
     this.#isLoading.set(false);
     this.#isLoadingRecords.set(false);
     this.#isSaving.set(false);

@@ -12,8 +12,17 @@ import {
 import { RemoteEntryComponent } from './remote-entry.component';
 import { DashboardStateService } from '../services/dashboard-state.service';
 import { IActiveProfessional, IDayAvailability } from '@nx-boilerplate/api-interfaces';
+import { formatDateYMD, getColombiaToday } from '@nx-boilerplate/utils';
 
 describe('RemoteEntryComponent', () => {
+  const futureDateObj = (() => {
+    const d = getColombiaToday();
+    d.setDate(d.getDate() + 1);
+    return d;
+  })();
+  const futureDateStr = formatDateYMD(futureDateObj);
+  const [fYear, fMonth, fDay] = futureDateStr.split('-');
+  const expectedNextSlotLabel = `${fDay}/${fMonth}/${fYear} - 10:00 am`;
   let component: RemoteEntryComponent;
   let fixture: ComponentFixture<RemoteEntryComponent>;
   let apiClientMock: {
@@ -68,7 +77,7 @@ describe('RemoteEntryComponent', () => {
       ],
     },
     {
-      date: '2026-11-20',
+      date: futureDateStr,
       dayName: 'Viernes',
       isCalendarSynced: true,
       isWorkingDay: true,
@@ -158,7 +167,7 @@ describe('RemoteEntryComponent', () => {
   });
 
   it('debe renderizar hasta 3 espacios disponibles en .metric-value-item sin subtitulo en la segunda tarjeta KPI', () => {
-    expect(component.state.monthlyKpis().nextAvailableDates).toEqual(['20/11/2026 - 10:00 am']);
+    expect(component.state.monthlyKpis().nextAvailableDates).toEqual([expectedNextSlotLabel]);
 
     fixture.detectChanges();
     const compiled = fixture.nativeElement as HTMLElement;
@@ -169,7 +178,7 @@ describe('RemoteEntryComponent', () => {
 
     const valueItems = secondCard.querySelectorAll('.metric-value-item');
     expect(valueItems.length).toBe(1);
-    expect(valueItems[0]?.textContent?.trim()).toBe('20/11/2026 - 10:00 am');
+    expect(valueItems[0]?.textContent?.trim()).toBe(expectedNextSlotLabel);
 
     const subtitleEl = secondCard.querySelector('.metric-subtitle');
     expect(subtitleEl).toBeNull();
@@ -186,7 +195,17 @@ describe('RemoteEntryComponent', () => {
     expect(firstItem).toBeTruthy();
 
     firstItem.click();
-    expect(navigateSpy).toHaveBeenCalledWith(['/agendador-citas']);
+    expect(navigateSpy).toHaveBeenCalledWith(['/agendador-citas'], {
+      queryParams: expect.objectContaining({
+        date: futureDateStr,
+        startTime: '10:00',
+        endTime: '10:45',
+        label: expectedNextSlotLabel,
+        doctorCedula: '1001',
+        doctorName: 'Dr(a). Alejandro Gómez',
+        doctorEmail: 'alejandro@clinica.com',
+      }),
+    });
 
     navigateSpy.mockClear();
     component.onAvailableSlotItemClick('Sin Cupos este mes');
@@ -229,7 +248,12 @@ describe('RemoteEntryComponent', () => {
     const sampleCell = component.state.timeGridRows()[0]?.layers[0];
     expect(sampleCell).toBeDefined();
 
-    component.onSlotClick({ ...sampleCell, status: 'AVAILABLE' });
+    component.onSlotClick({
+      ...sampleCell,
+      status: 'AVAILABLE',
+      startTime: '2026-12-08T14:00:00.000Z',
+      endTime: '2026-12-08T14:45:00.000Z',
+    });
 
     expect(openSpy).toHaveBeenCalledWith(
       ConfirmationModalComponent,
@@ -243,7 +267,14 @@ describe('RemoteEntryComponent', () => {
         }),
       })
     );
-    expect(navigateSpy).toHaveBeenCalledWith(['/agendador-citas']);
+    expect(navigateSpy).toHaveBeenCalledWith(['/agendador-citas'], {
+      queryParams: expect.objectContaining({
+        startTime: '2026-12-08T14:00:00.000Z',
+        endTime: '2026-12-08T14:45:00.000Z',
+        doctorCedula: sampleCell.doctorCedula,
+        doctorName: sampleCell.doctorName,
+      }),
+    });
   });
 
   it('debe abrir AgendarModalComponent con los datos de la cita al hacer clic en un slot SCHEDULED y redirigir al tab 3 de agendador-citas al confirmar cita', () => {
@@ -292,5 +323,59 @@ describe('RemoteEntryComponent', () => {
         }),
       })
     );
+  });
+
+  it('debe navegar a /historial-pacientes pasando los datos del paciente por NavigationExtras.state (URL limpia) al presionar "Iniciar Historia"', () => {
+    const dialog = fixture.debugElement.injector.get(MatDialog);
+    const router = TestBed.inject(Router);
+    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    vi.spyOn(dialog, 'open').mockReturnValue({
+      afterClosed: () => of({ agendar: false, startHistory: true }),
+    } as MatDialogRef<AgendarModalComponent, AgendarModalResult>);
+
+    const sampleCell = component.state.timeGridRows()[0]?.layers[0];
+    expect(sampleCell).toBeDefined();
+
+    component.onSlotClick({
+      ...sampleCell,
+      status: 'CONFIRMED',
+      procedureTitle: 'Consulta General',
+      patientName: 'Marcela Tabares Garcia',
+      patient: {
+        nombre: 'Marcela',
+        apellidos: 'Tabares Garcia',
+        cedula: '12345678',
+        correo: 'marcetg85@gmail.com',
+        celular: '+573206134238',
+      },
+    });
+
+    expect(navigateSpy).toHaveBeenCalledWith(['/historial-pacientes'], {
+      state: {
+        startHistory: true,
+        patientCedula: '12345678',
+        patientName: 'Marcela Tabares Garcia',
+      },
+    });
+  });
+
+  it('debe ocultar .doctor-pill-bar y app-other-calendars-card cuando solo hay un médico activo y mostrarlos cuando hay más de uno', () => {
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(compiled.querySelector('.doctor-pill-bar')).not.toBeNull();
+    expect(compiled.querySelector('app-other-calendars-card')).not.toBeNull();
+
+    apiClientMock.get.mockImplementation((url: string) => {
+      if (url === '/api/doctors') return of({ data: [mockDoctors[0]] });
+      if (url === '/api/appointments/available-dates') return of({ data: mockAvailability });
+      return of({ data: [] });
+    });
+
+    component.state.loadDoctors();
+    fixture.detectChanges();
+
+    expect(component.state.doctors().length).toBe(1);
+    expect(compiled.querySelector('.doctor-pill-bar')).toBeNull();
+    expect(compiled.querySelector('app-other-calendars-card')).toBeNull();
+    expect(compiled.querySelector('.welcome-banner')).not.toBeNull();
   });
 });

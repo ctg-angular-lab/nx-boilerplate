@@ -48,12 +48,41 @@ export class RemoteEntryComponent implements OnInit, OnDestroy {
     const dateParam = queryParamMap?.get('date');
     const tabParam = queryParamMap?.get('tab');
 
-    if (dateParam) {
-      this.confirmacionService.setSelectedDate(dateParam);
+    if (tabParam === 'confirmacion') {
+      if (dateParam) {
+        this.confirmacionService.setSelectedDate(dateParam);
+      }
+      this.appointmentLogic.setActiveTab(AGENDADOR_TABS.CONFIRMATION);
+      return;
     }
 
-    if (tabParam === 'confirmacion') {
-      this.appointmentLogic.setActiveTab(AGENDADOR_TABS.CONFIRMATION);
+    const startTimeParam = queryParamMap?.get('startTime') ?? queryParamMap?.get('time');
+    const endTimeParam = queryParamMap?.get('endTime');
+    const labelParam = queryParamMap?.get('label');
+    const doctorCedulaParam = queryParamMap?.get('doctorCedula');
+    const doctorNameParam = queryParamMap?.get('doctorName');
+    const doctorEmailParam = queryParamMap?.get('doctorEmail');
+
+    if (dateParam && (startTimeParam || labelParam)) {
+      const [year, month, day] = dateParam.split('-');
+      const fallbackLabel =
+        year && month && day
+          ? startTimeParam
+            ? `${day}/${month}/${year} - ${startTimeParam}`
+            : `${day}/${month}/${year}`
+          : dateParam;
+
+      this.appointmentLogic.setPreselectedSlot({
+        date: dateParam,
+        startTime: startTimeParam || '',
+        ...(endTimeParam ? { endTime: endTimeParam } : {}),
+        label: labelParam || fallbackLabel,
+        ...(doctorCedulaParam ? { doctorCedula: doctorCedulaParam } : {}),
+        ...(doctorNameParam ? { doctorName: doctorNameParam } : {}),
+        ...(doctorEmailParam ? { doctorEmail: doctorEmailParam } : {}),
+      });
+    } else if (dateParam) {
+      this.confirmacionService.setSelectedDate(dateParam);
     }
   }
 
@@ -64,6 +93,7 @@ export class RemoteEntryComponent implements OnInit, OnDestroy {
   private resetBookingFlow(): void {
     this.appointmentLogic.setActiveTab(AGENDADOR_TABS.FORM);
     this.appointmentLogic.clearBookingContext();
+    this.appointmentLogic.clearPreselectedSlot();
   }
 
   // Query Signals de los ng-template proyectados en la vista

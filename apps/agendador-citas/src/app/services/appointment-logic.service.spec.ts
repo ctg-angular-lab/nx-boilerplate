@@ -81,6 +81,7 @@ describe('AppointmentLogicService - Memory Cleanup on LogOut', () => {
     // 3. Verificar que resetState() restablezca todos los datos a su valor inicial
     expect(service.activeTab()).toBe(AGENDADOR_TABS.FORM);
     expect(service.bookingContext()).toBeNull();
+    expect(service.preselectedSlot()).toBeNull();
     expect(service.isBookingMode()).toBe(false);
     expect(service.patientHistory()).toBeNull();
     expect(service.weekDays()).toEqual([]);
@@ -88,5 +89,90 @@ describe('AppointmentLogicService - Memory Cleanup on LogOut', () => {
     expect(service.availableProfessionals()).toEqual([]);
     expect(service.currentWeekOffset()).toBe(0);
     expect(service.calendarError()).toBeNull();
+  });
+
+  it('debe resolver el rango ISO UTC de un slot preseleccionado usando la duración del procedimiento', () => {
+    const windowIso = service.resolvePreselectedSlotWindow(
+      {
+        date: '2026-12-08',
+        startTime: '2026-12-08T13:00:00.000Z',
+        label: '08/12/2026 - 8:00 am',
+      },
+      30
+    );
+    expect(windowIso).toEqual({
+      startTime: '2026-12-08T13:00:00.000Z',
+      endTime: '2026-12-08T13:30:00.000Z',
+    });
+
+    const windowHHmm = service.resolvePreselectedSlotWindow(
+      {
+        date: '2026-12-08',
+        startTime: '08:00',
+        label: '08/12/2026 - 8:00 am',
+      },
+      45
+    );
+    expect(windowHHmm).toEqual({
+      startTime: '2026-12-08T13:00:00.000Z',
+      endTime: '2026-12-08T13:45:00.000Z',
+    });
+  });
+
+  it('debe agendar directamente con bookPreselectedSlot, limpiar preselectedSlot y emitir bookingSuccess$', () => {
+    let emitted = false;
+    service.bookingSuccess$.subscribe(() => {
+      emitted = true;
+    });
+
+    const slot = {
+      date: '2026-12-08',
+      startTime: '2026-12-08T13:00:00.000Z',
+      endTime: '2026-12-08T13:45:00.000Z',
+      label: '08/12/2026 - 8:00 am',
+      doctorCedula: '1234',
+      doctorName: 'Dr(a). Alejandro Morales',
+    };
+
+    service.setPreselectedSlot(slot);
+    expect(service.preselectedSlot()).toEqual(slot);
+
+    service
+      .bookPreselectedSlot(
+        {
+          patient: mockPatient,
+          procedure: {
+            idProcedimiento: 'PROC-001',
+            nombreProcedimiento: 'Consulta Dermatológica',
+            valorStandar: 150000,
+            duracionStandar: 30,
+            medicosRelacionados: ['1234'],
+          },
+          doctor: {
+            cedula: '1234',
+            nombres: 'Alejandro',
+            apellidos: 'Morales',
+            email: 'morales@clinic.com',
+          },
+        },
+        slot,
+        'Paciente preseleccionado desde dashboard'
+      )
+      .subscribe();
+
+    expect(apiClientMock.post).toHaveBeenCalledWith(
+      '/api/appointments',
+      expect.objectContaining({
+        doctorEmail: 'morales@clinic.com',
+        doctorCedula: '1234',
+        patientNationalId: '12345678',
+        procedureId: 'PROC-001',
+        startTime: '2026-12-08T13:00:00.000Z',
+        endTime: '2026-12-08T13:30:00.000Z',
+        notes: 'Paciente preseleccionado desde dashboard',
+      })
+    );
+    expect(service.preselectedSlot()).toBeNull();
+    expect(emitted).toBe(true);
   });
 });

@@ -2,27 +2,29 @@
   <!-- FILA 1: Selector de Profesionales y Bienvenida Contextual -->
   <header class="dashboard-header-section">
     <!-- Barra Desplazable de Selección de Profesionales (Pill Bar) -->
-    <section class="doctor-pill-bar" role="region" aria-label="Selección rápida de profesional médico">
-      <div class="doctor-pill-scroll">
-        @for (doctor of state.doctors(); track doctor.cedula) {
-          <button
-            type="button"
-            class="doctor-pill"
-            [class.doctor-pill--active]="state.activeDoctor()?.cedula === doctor.cedula"
-            (click)="onDoctorSelect(doctor.cedula)"
-            [attr.aria-pressed]="state.activeDoctor()?.cedula === doctor.cedula"
-          >
-            <span
-              class="doctor-pill__badge"
-              [style.background-color]="doctor.colorTheme.cssVar"
+    @if (state.doctors().length > 1) {
+      <section class="doctor-pill-bar" role="region" aria-label="Selección rápida de profesional médico">
+        <div class="doctor-pill-scroll">
+          @for (doctor of state.doctors(); track doctor.cedula) {
+            <button
+              type="button"
+              class="doctor-pill"
+              [class.doctor-pill--active]="state.activeDoctor()?.cedula === doctor.cedula"
+              (click)="onDoctorSelect(doctor.cedula)"
+              [attr.aria-pressed]="state.activeDoctor()?.cedula === doctor.cedula"
             >
-              {{ doctor.initials }}
-            </span>
-            <span class="doctor-pill__name">{{ doctor.fullName }}</span>
-          </button>
-        }
-      </div>
-    </section>
+              <span
+                class="doctor-pill__badge"
+                [style.background-color]="doctor.colorTheme.cssVar"
+              >
+                {{ doctor.initials }}
+              </span>
+              <span class="doctor-pill__name">{{ doctor.fullName }}</span>
+            </button>
+          }
+        </div>
+      </section>
+    }
 
     <!-- Header de Bienvenida Contextual del Médico Activo -->
     @if (state.activeDoctor(); as active) {
@@ -80,12 +82,14 @@
     <!-- Columna Izquierda (320px): Otros calendarios + Mini-Calendario Mensual MD3 -->
     <aside class="sidebar-calendars-col">
       <!-- Card 1: Otros Calendarios -->
-      <app-other-calendars-card
-        [doctors]="state.otherDoctors()"
-        [selectedCedulas]="state.comparedDoctorCedulas()"
-        (toggleDoctor)="onToggleComparedDoctor($event)"
-        (clearAll)="onClearComparedDoctors()"
-      />
+      @if (state.doctors().length > 1) {
+        <app-other-calendars-card
+          [doctors]="state.otherDoctors()"
+          [selectedCedulas]="state.comparedDoctorCedulas()"
+          (toggleDoctor)="onToggleComparedDoctor($event)"
+          (clearAll)="onClearComparedDoctors()"
+        />
+      }
 
       <!-- Card 2: Calendario Mensual Compacto (Signals + MD3 nativo) -->
       <section class="month-calendar-card" aria-label="Calendario mensual">

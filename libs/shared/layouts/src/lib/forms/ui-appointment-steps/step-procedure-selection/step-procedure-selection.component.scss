@@ -49,6 +49,25 @@
   }
 }
 
+.preselected-mismatch-notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background-color: var(--sys-color-surface-container-high);
+  border: 1px solid var(--sys-color-outline-variant);
+  color: var(--sys-color-on-surface-variant);
+  font-size: 0.875rem;
+  line-height: 1.4;
+
+  .material-symbols-outlined {
+    color: var(--sys-color-primary);
+    font-size: 20px;
+    flex-shrink: 0;
+  }
+}
+
 .profesionales-list {
   display: flex;
   flex-direction: column;
@@ -120,10 +139,36 @@
     color: var(--sys-color-outline);
   }
 
+  &--preselected {
+    border-color: var(--sys-color-primary);
+    background-color: var(--sys-color-surface-container-low);
+  }
+
+  &__slot-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 6px;
+    padding: 4px 10px;
+    width: fit-content;
+    border-radius: 999px;
+    background-color: var(--sys-color-primary-container);
+    color: var(--sys-color-on-primary-container);
+    font-size: 0.8rem;
+    font-weight: 600;
+
+    .material-symbols-outlined {
+      font-size: 16px;
+    }
+  }
+
   &__acciones {
     display: flex;
     align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
 
+    .btn-agendar-preseleccion,
     .btn-ver-calendario {
       display: flex;
       align-items: center;

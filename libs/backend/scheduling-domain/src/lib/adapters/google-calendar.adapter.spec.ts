@@ -112,5 +112,54 @@ describe('GoogleCalendarAdapter', () => {
       // Se emite exactamente 1 vez por la ventana de deduplicación
       expect(mockProceduresClient.emit).toHaveBeenCalledTimes(1);
     });
+
+    it('debe emitir google.token.revoked y degradar a null en createEvent cuando Google responde insufficient authentication scopes', async () => {
+      const insufficientScopeError = new Error(
+        'Request had insufficient authentication scopes.'
+      );
+      (
+        insufficientScopeError as unknown as {
+          response: {
+            data: {
+              error: {
+                status: string;
+                errors: Array<{ reason: string }>;
+              };
+            };
+          };
+        }
+      ).response = {
+        data: {
+          error: {
+            status: 'PERMISSION_DENIED',
+            errors: [{ reason: 'insufficientPermissions' }],
+          },
+        },
+      };
+
+      vi.spyOn(adapter as never, 'getCalendarClient').mockResolvedValue({
+        client: {
+          events: {
+            insert: vi.fn().mockRejectedValue(insufficientScopeError),
+          },
+        },
+        delegated: true,
+      } as never);
+
+      const result = await adapter.createEvent({
+        doctorEmail: 'drmoralesheano@gmail.com',
+        patientEmail: 'paciente@gmail.com',
+        patientFullName: 'Marcela Tabares',
+        procedureName: 'Consulta General',
+        startTime: new Date('2026-12-11T13:00:00.000Z'),
+        endTime: new Date('2026-12-11T13:30:00.000Z'),
+      });
+
+      expect(result).toBeNull();
+      expect(mockProceduresClient.emit).toHaveBeenCalledWith(
+        'google.token.revoked',
+        { email: 'drmoralesheano@gmail.com', reason: 'invalid_grant' }
+      );
+    });
   });
 });

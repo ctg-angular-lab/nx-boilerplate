@@ -82,7 +82,7 @@
               </div>
             }
 
-            @for (cell of row.layers; track cell.doctorCedula) {
+            @for (cell of row.layers; track cell.doctorCedula + '-' + (cell.startTime ?? $index)) {
               @if (!cell.isContinuation) {
                 <div
                   class="slot-layer"
@@ -98,6 +98,7 @@
                   [class.slot-layer--disabled]="isSlotDisabled(row, cell)"
                   [style.width.%]="cell.geometry.widthPercent"
                   [style.left.%]="cell.geometry.leftPercent"
+                  [style.top]="getCellTopStyle(cell)"
                   [style.height]="getCellHeightStyle(cell)"
                   [style.bottom]="getCellHeightStyle(cell) ? 'auto' : '2px'"
                   [style.z-index]="getCellZIndex(cell)"

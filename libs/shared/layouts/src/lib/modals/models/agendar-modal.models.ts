@@ -21,5 +21,6 @@ export interface AgendarModalResult {
   notes?: string;
   goToStepper?: boolean;
   goToConfirmationTab?: boolean;
+  startHistory?: boolean;
 }
 

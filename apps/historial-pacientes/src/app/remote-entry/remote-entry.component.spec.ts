@@ -14,11 +14,13 @@ describe('RemoteEntryComponent', () => {
   let fixture: ComponentFixture<RemoteEntryComponent>;
   let mockHistorialService: {
     activeTab: ReturnType<typeof signal<HistorialTabId>>;
+    openedFromDashboard: ReturnType<typeof signal<boolean>>;
     selectedPatient: ReturnType<typeof signal<IPatientHistory | null>>;
     hasSelectedPatient: ReturnType<typeof signal<boolean>>;
     loadPatients: ReturnType<typeof vi.fn>;
     loadDoctors: ReturnType<typeof vi.fn>;
     loadProcedures: ReturnType<typeof vi.fn>;
+    selectAndLoadPatientExpediente: ReturnType<typeof vi.fn>;
     clearSelectedPatient: ReturnType<typeof vi.fn>;
     setActiveTab: ReturnType<typeof vi.fn>;
     directoryRows: ReturnType<typeof signal<unknown[]>>;
@@ -28,13 +30,16 @@ describe('RemoteEntryComponent', () => {
   };
 
   beforeEach(async () => {
+    history.replaceState({}, '');
     mockHistorialService = {
       activeTab: signal<HistorialTabId>(HISTORIAL_TABS.DIRECTORY),
+      openedFromDashboard: signal<boolean>(false),
       selectedPatient: signal<IPatientHistory | null>(null),
       hasSelectedPatient: signal<boolean>(false),
       loadPatients: vi.fn(),
       loadDoctors: vi.fn(),
       loadProcedures: vi.fn(),
+      selectAndLoadPatientExpediente: vi.fn(),
       clearSelectedPatient: vi.fn(),
       setActiveTab: vi.fn(),
       directoryRows: signal([]),
@@ -94,5 +99,25 @@ describe('RemoteEntryComponent', () => {
     expect(mockHistorialService.setActiveTab).toHaveBeenCalledWith(
       HISTORIAL_TABS.EXPEDIENTE
     );
+  });
+
+  it('debe abrir directamente el expediente con fromDashboard=true cuando llega navigation state desde el Dashboard', () => {
+    history.replaceState(
+      {
+        startHistory: true,
+        patientCedula: '12345678',
+        patientName: 'Marcela Tabares',
+      },
+      ''
+    );
+
+    mockHistorialService.selectAndLoadPatientExpediente.mockClear();
+    component.ngOnInit();
+
+    expect(mockHistorialService.selectAndLoadPatientExpediente).toHaveBeenCalledWith(
+      '12345678',
+      { fromDashboard: true }
+    );
+    history.replaceState({}, '');
   });
 });

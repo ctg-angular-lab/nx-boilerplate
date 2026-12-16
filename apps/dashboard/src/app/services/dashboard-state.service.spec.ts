@@ -1,7 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { ApiClientService } from '@nx-boilerplate/data-access';
+import { ApiClientService, SessionStateService } from '@nx-boilerplate/data-access';
+import { formatDateYMD, getColombiaToday } from '@nx-boilerplate/utils';
 import { DashboardStateService } from './dashboard-state.service';
 import { IActiveProfessional, IDayAvailability } from '@nx-boilerplate/api-interfaces';
 
@@ -265,6 +266,88 @@ describe('DashboardStateService', () => {
       expect(service.activeDoctor()?.cedula).toBe('1001');
       expect(service.comparedDoctorCedulas()).toEqual([]);
       expect(service.selectedDate().toDateString()).toBe(new Date().toDateString());
+    });
+  });
+
+  describe('resetState y filtrado por hora actual', () => {
+    it('debe purgar médicos y cachés en memoria cuando SessionStateService.loggedOut$ emite', () => {
+      const sessionState = TestBed.inject(SessionStateService);
+      apiClientMock.get.mockImplementation((url: string) => {
+        if (url === '/api/doctors') return of({ data: mockDoctors });
+        if (url === '/api/appointments/available-dates') return of({ data: mockAvailability });
+        return of({ data: [] });
+      });
+
+      service.loadDoctors();
+      service.toggleComparedDoctor('1002');
+      expect(service.doctors().length).toBe(5);
+      expect(service.comparedDoctorCedulas()).toEqual(['1002']);
+
+      sessionState.clearSession();
+
+      expect(service.doctors()).toEqual([]);
+      expect(service.selectedDoctorCedula()).toBeNull();
+      expect(service.comparedDoctorCedulas()).toEqual([]);
+      expect(service.activeDoctor()).toBeNull();
+    });
+
+    it('debe excluir horarios ya transcurridos del día actual en monthlyKpis().nextAvailableDates aunque selectedDate esté a las 00:00', () => {
+      vi.useFakeTimers();
+      try {
+        // 07/12/2026 16:31 COT (21:31 UTC)
+        vi.setSystemTime(new Date('2026-12-07T21:31:00.000Z'));
+
+        const todayStr = formatDateYMD(getColombiaToday());
+        const pastAndFutureAvailability: IDayAvailability[] = [
+          {
+            date: todayStr,
+            dayName: 'Lunes',
+            isCalendarSynced: true,
+            isWorkingDay: true,
+            slots: [
+              {
+                startTime: '2026-12-07T15:15:00.000Z', // 10:15 am COT (pasado)
+                endTime: '2026-12-07T16:00:00.000Z',
+                display: '10:15 - 11:00',
+                colorId: null,
+                isBookable: true,
+                status: 'AVAILABLE',
+                title: 'Espacio disponible',
+              },
+            ],
+          },
+          {
+            date: '2026-12-08',
+            dayName: 'Martes',
+            isCalendarSynced: true,
+            isWorkingDay: true,
+            slots: [
+              {
+                startTime: '2026-12-08T13:00:00.000Z', // 8:00 am COT (futuro)
+                endTime: '2026-12-08T13:45:00.000Z',
+                display: '08:00 - 08:45',
+                colorId: null,
+                isBookable: true,
+                status: 'AVAILABLE',
+                title: 'Espacio disponible',
+              },
+            ],
+          },
+        ];
+
+        apiClientMock.get.mockImplementation((url: string) => {
+          if (url === '/api/doctors') return of({ data: mockDoctors });
+          if (url === '/api/appointments/available-dates') return of({ data: pastAndFutureAvailability });
+          return of({ data: [] });
+        });
+
+        service.resetToDefaults();
+        service.loadDoctors();
+
+        expect(service.monthlyKpis().nextAvailableDates).toEqual(['08/12/2026 - 8:00 am']);
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 });

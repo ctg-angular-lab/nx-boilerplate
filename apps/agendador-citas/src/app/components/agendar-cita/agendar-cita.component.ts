@@ -24,6 +24,9 @@ import {
   StepCedulaComponent,
   StepPersonalInfoComponent,
   StepProcedureSelectionComponent,
+  AgendarModalComponent,
+  AgendarModalData,
+  AgendarModalResult,
   ConfirmationModalComponent,
   ConfirmationModalData,
   AvailableDate,
@@ -31,6 +34,7 @@ import {
 import {
   IBookingPatient,
   ICreatePatientRequest,
+  IProcedure,
   IProfessionalSummary,
 } from '@nx-boilerplate/api-interfaces';
 import {
@@ -39,6 +43,8 @@ import {
   REGEX_EMAIL,
 } from '@nx-boilerplate/utils';
 import { AppointmentLogicService } from '../../services/appointment-logic.service';
+import { ConfirmacionCitasService } from '../../services/confirmacion-citas.service';
+import { IPreselectedSlot } from '../../models/booking.models';
 
 @Component({
   selector: 'app-agendar-cita',
@@ -61,6 +67,7 @@ export class AgendarCitaComponent {
   private readonly fb = inject(FormBuilder);
   private readonly dialog = inject(MatDialog);
   public readonly appointmentLogic = inject(AppointmentLogicService);
+  private readonly confirmacionService = inject(ConfirmacionCitasService);
   private readonly destroyRef = inject(DestroyRef);
   readonly title = signal<string>('Formulario de Agendamiento');
   readonly stepper = viewChild.required(MatStepper);
@@ -126,6 +133,21 @@ export class AgendarCitaComponent {
       nombre: rawStep2.nombre || this.patientHistory()?.nombre || '',
       apellidos: rawStep2.apellidos || this.patientHistory()?.apellidos || '',
     };
+  });
+
+  readonly preselectedDoctorName = computed<string | null>(() => {
+    const slot = this.appointmentLogic.preselectedSlot();
+    if (!slot) return null;
+    if (slot.doctorName?.trim()) return slot.doctorName.trim();
+    if (slot.doctorCedula) {
+      const found = this.appointmentLogic
+        .availableProfessionals()
+        .find((d) => d.cedula === slot.doctorCedula);
+      if (found) {
+        return `Dr(a). ${found.nombres} ${found.apellidos}`.trim();
+      }
+    }
+    return null;
   });
 
   constructor() {
@@ -340,6 +362,16 @@ export class AgendarCitaComponent {
 
     dialogRef.afterClosed().subscribe((confirmed) => {
       if (confirmed) {
+        const preselected = this.appointmentLogic.preselectedSlot();
+        const matchesDoctor =
+          preselected &&
+          (!preselected.doctorCedula || preselected.doctorCedula === doctor.cedula);
+
+        if (preselected && matchesDoctor) {
+          this.openDirectBookingModal(procedure, doctor, preselected);
+          return;
+        }
+
         this.appointmentLogic.startBookingFlow({
           patient: this.buildBookingPatient(),
           procedure,
@@ -391,6 +423,179 @@ export class AgendarCitaComponent {
         console.log('Paciente registrado en lista de espera');
       }
     });
+  }
+
+  onClearPreselectedSlot(): void {
+    this.appointmentLogic.clearPreselectedSlot();
+  }
+
+  onConfirmDirectAppointment(): void {
+    const slot = this.appointmentLogic.preselectedSlot();
+    if (!slot) return;
+
+    const step3 = this.step3Group.getRawValue();
+    const procId = step3.procedimientoId;
+
+    const procedure = this.procedures().find(
+      (p) => p.idProcedimiento === procId || (p as unknown as { id?: string }).id === procId
+    );
+    if (!procedure) return;
+
+    const doctor = this.resolvePreselectedDoctor(slot);
+    if (!doctor) return;
+
+    this.openDirectBookingModal(procedure, doctor, slot);
+  }
+
+  private resolvePreselectedDoctor(slot: IPreselectedSlot): IProfessionalSummary | null {
+    const allDocs = this.appointmentLogic.availableProfessionals();
+    if (slot.doctorCedula) {
+      const byCatalog = allDocs.find((d) => d.cedula === slot.doctorCedula);
+      if (byCatalog) return byCatalog;
+
+      const byProc = this.procedureDoctors().find((d) => d.cedula === slot.doctorCedula);
+      if (byProc) return byProc;
+
+      if (slot.doctorEmail) {
+        const cleanName = (slot.doctorName || '').replace(/^Dr\(a\)\.\s*/i, '').trim();
+        const parts = cleanName.split(/\s+/).filter(Boolean);
+        return {
+          cedula: slot.doctorCedula,
+          nombres: parts[0] || cleanName || 'Profesional',
+          apellidos: parts.slice(1).join(' '),
+          email: slot.doctorEmail,
+          profesion: '',
+          horarioTrabajo: {
+            diasLaborales: [],
+            horaInicio: '08:00',
+            horaFin: '18:00',
+          },
+        };
+      }
+    }
+
+    return this.appointmentLogic.activeProfessional() ?? allDocs[0] ?? null;
+  }
+
+  onConfirmPreselectedSlot(doctor: IProfessionalSummary): void {
+    const slot = this.appointmentLogic.preselectedSlot();
+    if (!slot) {
+      this.onViewCalendar(doctor);
+      return;
+    }
+
+    const step3 = this.step3Group.getRawValue();
+    const procId = step3.procedimientoId;
+
+    const procedure = this.procedures().find(
+      (p) => p.idProcedimiento === procId || (p as unknown as { id?: string }).id === procId
+    );
+    if (!procedure) return;
+
+    this.openDirectBookingModal(procedure, doctor, slot);
+  }
+
+  private openDirectBookingModal(
+    procedure: IProcedure,
+    doctor: IProfessionalSummary,
+    slot: IPreselectedSlot
+  ): void {
+    const patient = this.buildBookingPatient();
+    const window = this.appointmentLogic.resolvePreselectedSlotWindow(
+      slot,
+      procedure.duracionStandar || 45
+    );
+
+    if (!window) {
+      this.appointmentLogic.startBookingFlow({ patient, procedure, doctor });
+      return;
+    }
+
+    const professionalName = `${doctor.nombres} ${doctor.apellidos}`.trim();
+
+    const dialogRef = this.dialog.open<
+      AgendarModalComponent,
+      AgendarModalData,
+      AgendarModalResult
+    >(AgendarModalComponent, {
+      data: {
+        title: procedure.nombreProcedimiento,
+        professional: professionalName,
+        dateRange: slot.label,
+        patient,
+        startTime: window.startTime,
+        endTime: window.endTime,
+        slotStatus: 'AVAILABLE',
+      },
+    });
+
+    dialogRef.afterClosed().subscribe((result) => {
+      if (!result?.agendar) return;
+
+      const ctx = { patient, procedure, doctor };
+      this.appointmentLogic.bookPreselectedSlot(ctx, slot, result.notes).subscribe({
+        next: () => {
+          this.confirmacionService.setSelectedDate(slot.date);
+          this.openSuccessModal();
+        },
+        error: (err: unknown) => {
+          console.error('Error agendando la cita en horario preseleccionado:', err);
+          const backendMessage = (err as { error?: { message?: string } })?.error?.message;
+          this.openSlotUnavailableModal(ctx, backendMessage);
+        },
+      });
+    });
+  }
+
+  private openSuccessModal(): void {
+    const modalData: ConfirmationModalData<boolean> = {
+      title: '¡Cita Confirmada con Éxito!',
+      text: 'Tu cita médica ha sido agendada correctamente. Hemos enviado los detalles a tu correo electrónico registrado.',
+      actions: [{ label: 'Aceptar', color: 'primary', value: true }],
+    };
+
+    this.dialog.open(ConfirmationModalComponent, {
+      data: modalData,
+      width: '450px',
+      disableClose: true,
+    });
+  }
+
+  private openSlotUnavailableModal(
+    ctx: {
+      patient: IBookingPatient;
+      procedure: IProcedure;
+      doctor: IProfessionalSummary;
+    },
+    backendMessage?: string
+  ): void {
+    const modalData: ConfirmationModalData<boolean> = {
+      title: 'No se pudo confirmar la cita',
+      text:
+        backendMessage ||
+        'No fue posible agendar en el horario preseleccionado (puede haber sido ocupado recientemente). ¿Deseas ver el calendario del profesional para elegir otro espacio?',
+      actions: [
+        { label: 'Cancelar', color: 'default', value: false },
+        { label: 'Ver calendario', color: 'primary', value: true },
+      ],
+    };
+
+    this.dialog
+      .open<ConfirmationModalComponent, ConfirmationModalData<boolean>, boolean>(
+        ConfirmationModalComponent,
+        {
+          data: modalData,
+          width: '450px',
+          disableClose: true,
+        }
+      )
+      .afterClosed()
+      .subscribe((openCalendar) => {
+        if (openCalendar) {
+          this.appointmentLogic.clearPreselectedSlot();
+          this.appointmentLogic.startBookingFlow(ctx);
+        }
+      });
   }
 
   onViewCalendar(doctor: IProfessionalSummary): void {

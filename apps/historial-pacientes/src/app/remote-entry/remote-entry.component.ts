@@ -20,6 +20,12 @@ import {
 } from '../models/historial-pacientes.models';
 import { HistorialPacientesService } from '../services/historial-pacientes.service';
 
+interface HistorialNavigationState {
+  startHistory?: boolean;
+  patientCedula?: string;
+  patientName?: string;
+}
+
 @Component({
   selector: 'app-historial-pacientes-entry',
   standalone: true,
@@ -40,8 +46,11 @@ export class RemoteEntryComponent implements OnInit, OnDestroy {
 
   readonly tabs = computed<TabItem[]>(() => {
     const selected = this.service.selectedPatient();
-    const expedienteLabel = selected
-      ? `Expediente: ${selected.nombre} ${selected.apellidos}`
+    const fullName = selected
+      ? `${selected.nombre || ''} ${selected.apellidos || ''}`.trim()
+      : '';
+    const expedienteLabel = fullName
+      ? `Expediente: ${fullName}`
       : 'Expediente Clínico';
 
     return [
@@ -62,9 +71,30 @@ export class RemoteEntryComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.service.clearSelectedPatient();
-    this.service.loadPatients();
     this.service.loadDoctors();
     this.service.loadProcedures();
+
+    const navState =
+      typeof history !== 'undefined'
+        ? (history.state as HistorialNavigationState | null)
+        : null;
+    const isFromDashboard = Boolean(navState?.startHistory);
+    const targetCedula = navState?.patientCedula?.trim() || '';
+    const targetName = navState?.patientName?.trim() || '';
+
+    if (isFromDashboard && targetCedula) {
+      this.service.loadPatients();
+      this.service.selectAndLoadPatientExpediente(targetCedula, {
+        fromDashboard: true,
+      });
+    } else if (isFromDashboard && targetName) {
+      this.service.loadPatients({
+        autoSelectByName: targetName,
+        fromDashboard: true,
+      });
+    } else {
+      this.service.loadPatients();
+    }
   }
 
   ngOnDestroy(): void {

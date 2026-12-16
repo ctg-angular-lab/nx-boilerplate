@@ -236,6 +236,78 @@ describe('dashboard-calendar.mapper', () => {
       expect(row0800?.layers[0].procedureTitle).toBeUndefined();
       expect(row0830?.layers[0].status).toBe('CONFIRMED');
       expect(row0830?.layers[0].procedureTitle).toBe('Control Dermatológico');
+      expect(row0830?.layers[0].topOffsetPercent).toBe(50);
+    });
+
+    it('debe posicionar citas consecutivas en :45/:15 sin ocultar ninguna y extender la grilla después de las 18:00', () => {
+      const testDate = new Date('2026-12-11T10:00:00-05:00');
+      const lateAfternoonAvailability: Record<string, IDayAvailability[]> = {
+        '1001': [
+          {
+            date: '2026-12-11',
+            dayName: 'Viernes',
+            isCalendarSynced: true,
+            isWorkingDay: true,
+            slots: [
+              {
+                startTime: '2026-12-11T21:45:00.000Z', // 16:45 COT
+                endTime: '2026-12-11T22:15:00.000Z',   // 17:15 COT
+                display: '16:45 - 17:15',
+                durationMinutes: 30,
+                colorId: '10',
+                isBookable: false,
+                status: 'CONFIRMED',
+                title: 'Cita 4:45pm',
+              },
+              {
+                startTime: '2026-12-11T22:15:00.000Z', // 17:15 COT
+                endTime: '2026-12-11T22:45:00.000Z',   // 17:45 COT
+                display: '17:15 - 17:45',
+                durationMinutes: 30,
+                colorId: '5',
+                isBookable: false,
+                status: 'TENTATIVE',
+                title: 'Cita 5:15pm',
+              },
+              {
+                startTime: '2026-12-11T22:45:00.000Z', // 17:45 COT
+                endTime: '2026-12-11T23:15:00.000Z',   // 18:15 COT
+                display: '17:45 - 18:15',
+                durationMinutes: 30,
+                colorId: '5',
+                isBookable: false,
+                status: 'TENTATIVE',
+                title: 'Cita 5:45pm',
+              },
+            ],
+          },
+        ],
+      };
+
+      const rows = buildTimeGridRows(testDate, [mockDoctor], lateAfternoonAvailability);
+
+      const row1630 = rows.find((r) => r.timeLabel === '16:30');
+      const row1700 = rows.find((r) => r.timeLabel === '17:00');
+      const row1730 = rows.find((r) => r.timeLabel === '17:30');
+      const row1800 = rows.find((r) => r.timeLabel === '18:00');
+
+      expect(row1630?.layers[0].status).toBe('CONFIRMED');
+      expect(row1630?.layers[0].procedureTitle).toBe('Cita 4:45pm');
+      expect(row1630?.layers[0].topOffsetPercent).toBe(50);
+      expect(row1630?.layers[0].slotStartMinutes).toBe(16 * 60 + 45);
+      expect(row1630?.layers[0].slotEndMinutes).toBe(17 * 60 + 15);
+
+      expect(row1700?.layers[0].status).toBe('SCHEDULED');
+      expect(row1700?.layers[0].procedureTitle).toBe('Cita 5:15pm');
+      expect(row1700?.layers[0].topOffsetPercent).toBe(50);
+      expect(row1700?.layers[0].isContinuation).toBe(false);
+
+      expect(row1730?.layers[0].status).toBe('SCHEDULED');
+      expect(row1730?.layers[0].procedureTitle).toBe('Cita 5:45pm');
+      expect(row1730?.layers[0].topOffsetPercent).toBe(50);
+
+      expect(row1800).toBeDefined();
+      expect(row1800?.layers[0].isContinuation).toBe(true);
     });
   });
 
@@ -366,6 +438,78 @@ describe('dashboard-calendar.mapper', () => {
         '10/11/2026 - 8:00 am',
         '10/11/2026 - 8:45 am',
         '11/11/2026 - 2:00 pm',
+      ]);
+    });
+
+    it('debe excluir espacios del día actual cuya hora ya pasó (ej. 10:15 am cuando son las 4:31 pm) y tomar solo horarios futuros', () => {
+      const mockDays: IDayAvailability[] = [
+        {
+          date: '2026-12-07',
+          dayName: 'Lunes',
+          isCalendarSynced: true,
+          isWorkingDay: true,
+          slots: [
+            {
+              startTime: '2026-12-07T15:15:00.000Z', // 10:15 am COT (ya pasó)
+              endTime: '2026-12-07T16:00:00.000Z',
+              display: '10:15 - 11:00',
+              title: 'Espacio disponible',
+              colorId: null,
+              isBookable: true,
+              status: 'AVAILABLE',
+            },
+            {
+              startTime: '2026-12-07T21:31:00.000Z', // 4:31 pm COT (minuto actual, excluir)
+              endTime: '2026-12-07T22:16:00.000Z',
+              display: '16:31 - 17:16',
+              title: 'Espacio disponible',
+              colorId: null,
+              isBookable: true,
+              status: 'AVAILABLE',
+            },
+            {
+              startTime: '2026-12-07T22:00:00.000Z', // 5:00 pm COT (futuro hoy)
+              endTime: '2026-12-07T22:45:00.000Z',
+              display: '17:00 - 17:45',
+              title: 'Espacio disponible',
+              colorId: null,
+              isBookable: true,
+              status: 'AVAILABLE',
+            },
+          ],
+        },
+        {
+          date: '2026-12-08',
+          dayName: 'Martes',
+          isCalendarSynced: true,
+          isWorkingDay: true,
+          slots: [
+            {
+              startTime: '2026-12-08T13:00:00.000Z', // 8:00 am COT
+              endTime: '2026-12-08T13:45:00.000Z',
+              display: '08:00 - 08:45',
+              title: 'Espacio disponible',
+              colorId: null,
+              isBookable: true,
+              status: 'AVAILABLE',
+            },
+          ],
+        },
+      ];
+
+      // 07/12/2026 a las 4:31 pm (16:31)
+      const nowCot = new Date(2026, 11, 7, 16, 31, 0, 0);
+      expect(findNextAvailableDates(mockDays, nowCot, 3)).toEqual([
+        '07/12/2026 - 5:00 pm',
+        '08/12/2026 - 8:00 am',
+      ]);
+
+      // Incluso si activeDate está a medianoche (00:00), computeMonthlyKpis debe usar `now` real
+      const activeDateMidnight = new Date(2026, 11, 7, 0, 0, 0, 0);
+      const kpis = computeMonthlyKpis(mockDays, activeDateMidnight, nowCot);
+      expect(kpis.nextAvailableDates).toEqual([
+        '07/12/2026 - 5:00 pm',
+        '08/12/2026 - 8:00 am',
       ]);
     });
   });

@@ -1,7 +1,13 @@
-<div class="agendar-modal-container" [class.agendar-modal-container--tentative]="isTentativeView()">
+<div
+  class="agendar-modal-container"
+  [class.agendar-modal-container--tentative]="isTentativeView() && !isConfirmedStatus()"
+  [class.agendar-modal-container--confirmed]="isTentativeView() && isConfirmedStatus()"
+>
   <div class="modal-header">
     <div class="header-icon-badge">
-      <mat-icon class="material-symbols-outlined">{{ isTentativeView() ? 'schedule' : 'event_available' }}</mat-icon>
+      <mat-icon class="material-symbols-outlined">
+        {{ isConfirmedStatus() ? 'check_circle' : (isTentativeView() ? 'schedule' : 'event_available') }}
+      </mat-icon>
     </div>
     <div class="header-text">
       <h2 mat-dialog-title class="modal-title">{{ title() }}</h2>
@@ -138,14 +144,27 @@
 
   <mat-dialog-actions align="end" class="modal-actions">
     @if (isTentativeView()) {
-      <button
-        type="button"
-        mat-stroked-button
-        class="action-btn cancel-btn"
-        (click)="onCancel()"
-      >
-        Cerrar
-      </button>
+      @if (isConfirmedStatus()) {
+        <button
+          type="button"
+          mat-stroked-button
+          class="action-btn start-history-btn"
+          [disabled]="!isWithinAppointmentWindow()"
+          (click)="onStartHistory()"
+        >
+          <mat-icon class="material-symbols-outlined">clinical_notes</mat-icon>
+          Iniciar Historia
+        </button>
+      } @else {
+        <button
+          type="button"
+          mat-stroked-button
+          class="action-btn cancel-btn"
+          (click)="onCancel()"
+        >
+          Cerrar
+        </button>
+      }
     } @else {
       <button
         type="button"
